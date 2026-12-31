@@ -1,0 +1,18 @@
+{
+  "name": "Stark Lab – CAD AR Studio",
+  "short_name": "Stark Lab AR",
+  "description": "CAD-Baugruppen in VR, WebXR AR und auf Handy & iPad im echten Raum platzieren",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#070b10",
+  "theme_color": "#070b10",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

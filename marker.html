@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stark Lab – AR Tisch-Pad (Drucken & Testen)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      gap: 18px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 12px 18px;
+      max-width: 760px;
+    }
+    .toolbar h1 {
+      width: 100%;
+      text-align: center;
+      font-size: 16px;
+      color: #38bdf8;
+    }
+    .toolbar p {
+      width: 100%;
+      text-align: center;
+      font-size: 12.5px;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+    .btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.8);
+      background: rgba(14, 165, 233, 0.28);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { background: rgba(14, 165, 233, 0.48); }
+    .btn.secondary {
+      border-color: rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+    }
+
+    /* Druckbares A4-Pad (mit exaktem 120 mm schwarzem Marker-Quadrat!) */
+    .pad-sheet {
+      background: #ffffff;
+      color: #0f172a;
+      width: 210mm;
+      max-width: 96vw;
+      padding: 16mm 14mm;
+      border-radius: 10px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10mm;
+      border: 2px solid #cbd5e1;
+    }
+    .pad-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1.5px solid #0ea5e9;
+      padding-bottom: 3mm;
+    }
+    .pad-header .brand {
+      font-size: 15pt;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #0284c7;
+    }
+    .pad-header .spec {
+      font-size: 9.5pt;
+      font-weight: 600;
+      color: #475569;
+    }
+
+    .marker-frame {
+      padding: 14mm;
+      background: #ffffff;
+      border: 1.5px dashed #94a3b8;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    /* Das SVG hat viewBox 0..8 (1 Unit weißer Rand rundherum, 6 Units schwarzes Quadrat).
+       Damit das SCHWARZE Quadrat exakt 120 mm groß ist -> Gesamt-SVG = 120 * (8/6) = 160 mm! */
+    #markerMount {
+      width: 160mm;
+      height: 160mm;
+      max-width: 76vw;
+      max-height: 76vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #markerMount svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      shape-rendering: crispEdges;
+    }
+
+    .pad-footer {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 9.5pt;
+      color: #334155;
+      border-top: 1px solid #cbd5e1;
+      padding-top: 3mm;
+    }
+    .ruler {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+    }
+    .ruler-bar {
+      width: 50mm;
+      height: 4mm;
+      border: 1.5px solid #0f172a;
+      background: repeating-linear-gradient(
+        90deg,
+        #0f172a 0mm, #0f172a 10mm,
+        #ffffff 10mm, #ffffff 20mm
+      );
+    }
+
+    @media print {
+      @page { size: A4 portrait; margin: 0; }
+      body { background: #ffffff; padding: 0; }
+      .toolbar { display: none !important; }
+      .pad-sheet {
+        width: 210mm;
+        height: 297mm;
+        max-width: none;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        justify-content: center;
+      }
+      #markerMount {
+        width: 160mm;
+        height: 160mm;
+        max-width: none;
+        max-height: none;
+      }
+    }
+  </style>
+  <script src="lib/cv.js"></script>
+  <script src="lib/aruco.js"></script>
+  <script src="lib/aruco_4x4_1000.js"></script>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>STARK LAB • AR TISCH-PAD (6DoF MARKER)</h1>
+    <p>
+      <b>Zum sofortigen Testen (ohne Drucker):</b> Lass dieses Muster einfach am PC-Monitor oder Tablet offen und richte dein Handy im Modus <b>„🎯 Tisch-Pad AR“</b> darauf!<br />
+      <b>Für den echten Schreibtisch (1:1 maßstabsgetreu):</b> Einmal auf A4 (100 % Skalierung) ausdrucken und flach auf den Tisch legen – dann kannst du <b>360° um dein CAD-Modell herumlaufen</b>!
+    </p>
+    <button class="btn" onclick="window.print()">🖨️ Jetzt drucken (A4 • 120 mm)</button>
+    <a class="btn secondary" href="./">← Zurück zum CAD AR Studio</a>
+  </div>
+
+  <div class="pad-sheet">
+    <div class="pad-header">
+      <div class="brand">STARK LAB • AR WORKBENCH PAD</div>
+      <div class="spec">ArUco 4×4 • ID 0 • 120 × 120 mm</div>
+    </div>
+
+    <div class="marker-frame">
+      <div id="markerMount"></div>
+    </div>
+
+    <div class="pad-footer">
+      <div>Flach auf den Tisch legen • Handy-Kamera auf Marker richten</div>
+      <div class="ruler">
+        <span>Kontrolle 50 mm:</span>
+        <div class="ruler-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    AR.DICTIONARIES['ARUCO_4X4_1000'].tau = 2;
+    const dict = new AR.Dictionary('ARUCO_4X4_1000');
+    document.getElementById('markerMount').innerHTML = dict.generateSVG(0);
+  </script>
+</body>
+</html>

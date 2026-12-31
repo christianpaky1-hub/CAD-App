@@ -1,0 +1,4484 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Stark Lab AR" />
+  <meta name="theme-color" content="#070b10" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>CAD AR Studio – Stark Lab Edition v3</title>
+  <style>
+    :root {
+      --bg: #070b10;
+      --panel: rgba(12, 18, 28, 0.9);
+      --border: rgba(56, 189, 248, 0.28);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --text: #f3f4f6;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    body.camera-active, body.xr-handheld-active {
+      background: transparent !important;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #camera-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+      background: #000;
+    }
+    body.camera-active #camera-bg {
+      display: block;
+    }
+
+    /* Modus-Umschalter (VR/PC <-> Handy/iPad App) */
+    #mode-switcher {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 45;
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(10, 15, 24, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .mode-pill {
+      border: none;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .mode-pill.active {
+      background: rgba(14, 165, 233, 0.45);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    body.app-mode #desktop-hud,
+    body.app-mode #arBtn {
+      display: none !important;
+    }
+    body.xr-handheld-active #mode-switcher {
+      display: none !important;
+    }
+
+    /* Mobile / iPad App-Modus UI (dient auch als WebXR DOM-Overlay!) */
+    #mobile-app-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    body.app-mode #mobile-app-ui {
+      display: flex;
+    }
+    #mobile-app-ui button,
+    #mobile-app-ui input,
+    #mobile-app-ui label,
+    .m-interactive {
+      pointer-events: auto;
+    }
+
+    .m-topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding-right: 175px;
+    }
+    body.xr-handheld-active .m-topbar {
+      padding-right: 0;
+    }
+    .m-info-card {
+      background: rgba(9, 14, 22, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 14px;
+      padding: 8px 12px;
+      backdrop-filter: blur(12px);
+      max-width: 240px;
+    }
+    .m-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .m-meta {
+      font-size: 11px;
+      color: #7dd3fc;
+      margin-top: 2px;
+    }
+    .m-status-pill {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+    }
+    .m-status-pill.placed {
+      background: rgba(34, 197, 94, 0.28);
+      border-color: rgba(74, 222, 128, 0.7);
+      color: #dcfce7;
+    }
+
+    .m-center-toast {
+      align-self: center;
+      background: rgba(9, 14, 22, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.65);
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      text-align: center;
+      backdrop-filter: blur(10px);
+      display: none;
+      max-width: 92vw;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .m-center-toast.show {
+      display: block;
+    }
+
+    .m-bottom-dock {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+    }
+    .m-slice-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      width: min(420px, 94vw);
+      background: rgba(9, 14, 22, 0.88);
+      border: 1px solid rgba(244, 63, 94, 0.65);
+      border-radius: 12px;
+      padding: 8px 12px;
+      backdrop-filter: blur(12px);
+    }
+    .m-slice-bar.show {
+      display: flex;
+    }
+    .m-slice-bar span {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fda4af;
+      white-space: nowrap;
+    }
+    .m-slice-bar input[type="range"] {
+      flex: 1;
+      accent-color: #f43f5e;
+    }
+
+    .m-primary-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .m-cta {
+      border: 1px solid rgba(56, 189, 248, 0.85);
+      background: rgba(14, 165, 233, 0.34);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 11px 16px;
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+      box-shadow: 0 4px 18px rgba(14, 165, 233, 0.25);
+    }
+    .m-cta.active {
+      background: rgba(34, 197, 94, 0.42);
+      border-color: rgba(74, 222, 128, 0.9);
+    }
+    .m-cta.danger {
+      background: rgba(244, 63, 94, 0.36);
+      border-color: rgba(251, 113, 133, 0.85);
+    }
+    .m-cta.apple {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .m-tool-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background: rgba(9, 14, 22, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      backdrop-filter: blur(12px);
+      -webkit-overflow-scrolling: touch;
+    }
+    .m-tool-strip::-webkit-scrollbar { display: none; }
+    .m-tbtn {
+      flex: 0 0 auto;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .m-tbtn.active {
+      background: rgba(14, 165, 233, 0.45);
+      border-color: rgba(125, 211, 252, 0.9);
+    }
+
+    .m-drawer {
+      position: fixed;
+      left: 50%;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: min(460px, 94vw);
+      max-height: 62vh;
+      display: none;
+      flex-direction: column;
+      background: rgba(9, 14, 22, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 18px;
+      padding: 14px;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.7);
+      pointer-events: auto;
+    }
+    .m-drawer.open { display: flex; }
+    .m-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .m-drawer-head h2 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .m-close-btn {
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .m-drawer-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .m-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 7px 9px;
+    }
+    .m-row-name {
+      flex: 1;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .m-row.selected {
+      border-color: rgba(250, 204, 21, 0.85);
+      background: rgba(250, 204, 21, 0.14);
+    }
+    .m-mini-btn {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.09);
+      color: #fff;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .m-mini-btn.on {
+      background: rgba(14, 165, 233, 0.45);
+      border-color: #7dd3fc;
+    }
+    .m-mini-btn.del {
+      border-color: rgba(244, 63, 94, 0.65);
+      color: #fda4af;
+    }
+
+    #desktop-hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      width: 296px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    }
+    #desktop-hud h1 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+    .sub { font-size: 11px; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+    .file-btn {
+      display: block;
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 10px;
+      transition: background 0.15s;
+    }
+    .file-btn:hover { background: rgba(56, 189, 248, 0.3); }
+    .file-btn input { display: none; }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .qbtn {
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .qbtn:hover { background: rgba(255,255,255,0.14); }
+    .qbtn.active {
+      background: rgba(14, 165, 233, 0.35);
+      border-color: rgba(56, 189, 248, 0.75);
+      color: #e0f2fe;
+    }
+    .hint {
+      margin-top: 9px;
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 8px;
+    }
+    .hint b { color: #cbd5e1; }
+
+    #arBtn {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 13px 28px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.85);
+      background: rgba(14, 165, 233, 0.28);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.25);
+    }
+    #arBtn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(7, 11, 16, 0.85);
+      border: 3px dashed var(--accent);
+      font-size: 20px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    #drop-overlay.show { display: flex; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+  <!-- Lokale 6DoF ArUco + POSIT Tracking-Engine für das Stark-Lab-Tisch-Pad -->
+  <script src="lib/cv.js"></script>
+  <script src="lib/aruco.js"></script>
+  <script src="lib/aruco_4x4_1000.js"></script>
+  <script src="lib/svd.js"></script>
+  <script src="lib/posit1.js"></script>
+</head>
+<body>
+  <video id="camera-bg" autoplay playsinline muted></video>
+
+  <div id="mode-switcher" role="group" aria-label="Modus wechseln">
+    <button class="mode-pill active" id="switchVR">🥽 VR / PC</button>
+    <button class="mode-pill" id="switchApp">📱 App / AR</button>
+  </div>
+
+  <div id="desktop-hud">
+    <h1>STARK LAB • CAD AR/VR <span class="badge">v3</span></h1>
+    <div class="sub" id="syncStatus">Ziehe .stl / .obj / .glb hier rein – es landet direkt auf Quest, iPad & Handy!</div>
+    <label class="file-btn">
+      CAD-Datei am PC laden (→ Sync an VR & App)
+      <input type="file" id="fileInput" accept=".stl,.obj,.glb,.gltf" />
+    </label>
+    <div class="quick-grid">
+      <button class="qbtn active" id="btnMode">Hologramm</button>
+      <button class="qbtn" id="btnExplode">✌️ Explode</button>
+      <button class="qbtn" id="btnSlice">Schnittansicht</button>
+      <button class="qbtn" id="btnCalipers">Messschieber</button>
+      <button class="qbtn active" id="btnParts">Parts-Panel</button>
+      <button class="qbtn active" id="btnHelp">Gesten-Hilfe</button>
+      <button class="qbtn" id="btnAnim" style="grid-column: span 2;">▶ Animation (Leertaste)</button>
+      <a class="qbtn" href="marker.html" target="_blank" style="grid-column: span 2; text-align:center; text-decoration:none; border-color: rgba(56,189,248,0.6); color:#7dd3fc;">📄 AR Tisch-Pad öffnen / drucken</a>
+      <button class="qbtn" id="btnDeleteModel" style="grid-column: span 2; border-color: rgba(244,63,94,0.6); color: #fda4af;">🗑 Aktuelles Modell löschen</button>
+    </div>
+    <div class="hint">
+      <b>Desktop-Test:</b> <b>E</b> Explode • <b>S</b> Schnitt • <b>M</b> Ansicht • <b>H</b> Gesten-Hilfe • <b>R</b> Reset • Maus auf Teile für Hover-Label
+    </div>
+  </div>
+
+  <!-- Handy / iPad App-Modus UI (dient auch als WebXR DOM-Overlay im Raum-AR!) -->
+  <div id="mobile-app-ui">
+    <div class="m-topbar">
+      <div class="m-info-card m-interactive">
+        <div class="m-title" id="mModelName">Stark Core-Baugruppe</div>
+        <div class="m-meta" id="mModelDim">Maße: –</div>
+        <div class="m-status-pill" id="mStatusPill">3D-Vorschau</div>
+      </div>
+    </div>
+
+    <div class="m-center-toast" id="mCenterToast"></div>
+
+    <div class="m-bottom-dock">
+      <div class="m-slice-bar m-interactive" id="mSliceBar">
+        <span>✂️ Schnitt</span>
+        <input type="range" id="mSliceSlider" min="-100" max="100" value="0" />
+      </div>
+
+      <div class="m-slice-bar m-interactive" id="mRotateBar" style="border-color: rgba(56, 189, 248, 0.65); justify-content: center; flex-wrap: wrap; gap: 6px;">
+        <span style="color:#7dd3fc;">↻ Aufrichten:</span>
+        <button class="m-mini-btn on" id="mRotX90">X +90°</button>
+        <button class="m-mini-btn on" id="mRotY90">Y +90°</button>
+        <button class="m-mini-btn on" id="mRotZ90">Z +90°</button>
+        <button class="m-mini-btn" id="mRotReset">↺ Original</button>
+      </div>
+
+      <div class="m-primary-row">
+        <button class="m-cta" id="mBtnMarkerAR">🎯 Tisch-Pad AR (360°)</button>
+        <button class="m-cta" id="mBtnWebXRAR" style="display:none;">🌐 Raum-AR (ohne Pad)</button>
+        <button class="m-cta danger" id="mBtnExitWebXR" style="display:none;">✕ AR beenden</button>
+        <button class="m-cta" id="mBtnReposition" style="display:none;">📍 Neu platzieren</button>
+        <button class="m-cta apple" id="mBtnAppleAR">🍎 ARKit 1:1</button>
+        <button class="m-cta" id="mBtnCameraAR">📷 Kamera</button>
+      </div>
+
+      <div class="m-tool-strip m-interactive">
+        <button class="m-tbtn active" id="mBtnMode">Hologramm</button>
+        <button class="m-tbtn" id="mBtnRotate">↻ Drehen</button>
+        <button class="m-tbtn" id="mBtnExplode">✌️ Explode</button>
+        <button class="m-tbtn" id="mBtnSlice">✂️ Schnitt</button>
+        <button class="m-tbtn" id="mBtnAnim">▶ Anim</button>
+        <button class="m-tbtn active" id="mBtnScale">1:1 mm</button>
+        <button class="m-tbtn" id="mBtnPadSize" style="display:none;">Pad: 12 cm</button>
+        <button class="m-tbtn" id="mBtnOpenPad">📄 Tisch-Pad</button>
+        <button class="m-tbtn" id="mBtnGyro" style="display:none;">🧭 Gyro</button>
+        <button class="m-tbtn" id="mBtnPartsDrawer">🧩 Teile</button>
+        <button class="m-tbtn" id="mBtnFilesDrawer">📂 Modelle</button>
+        <button class="m-tbtn" id="mBtnReset">↻ Reset</button>
+      </div>
+    </div>
+
+    <!-- Teile-Drawer für Handy & iPad -->
+    <div class="m-drawer" id="mPartsDrawer">
+      <div class="m-drawer-head">
+        <h2 id="mPartsTitle">Bauteile</h2>
+        <div style="display:flex; gap:6px;">
+          <button class="m-mini-btn" id="mBtnShowAllParts">Alle zeigen</button>
+          <button class="m-close-btn" id="mCloseParts">✕</button>
+        </div>
+      </div>
+      <div class="m-drawer-list" id="mPartsList"></div>
+    </div>
+
+    <!-- Modelle-Drawer für Handy & iPad -->
+    <div class="m-drawer" id="mFilesDrawer">
+      <div class="m-drawer-head">
+        <h2>Modelle (Lokal &amp; Offline)</h2>
+        <button class="m-close-btn" id="mCloseFiles">✕</button>
+      </div>
+      <button class="m-tbtn active" id="mBtnInstallApp" style="display:none; width:100%; margin-bottom:8px;">📲 Als App auf Startbildschirm installieren</button>
+      <label class="file-btn" style="margin-bottom:8px;">
+        + CAD-Datei vom Gerät laden (.stl / .obj / .glb)
+        <input type="file" id="mFileInput" accept=".stl,.obj,.glb,.gltf" />
+      </label>
+      <div class="m-drawer-list" id="mFilesList"></div>
+      <button class="m-tbtn" id="mBtnDeleteModel" style="margin-top:10px; border-color:rgba(244,63,94,0.7); color:#fda4af;">🗑 Aktuelles Modell löschen</button>
+    </div>
+  </div>
+
+  <button id="arBtn" disabled>PRÜFE AR…</button>
+  <div id="drop-overlay">CAD-Datei hier loslassen (.stl / .obj / .glb)</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
+
+    // =========================================================================
+    // 1. SZENE, KAMERA, RENDERER (mit Local Clipping für Schnittansicht)
+    // =========================================================================
+    const scene = new THREE.Scene();
+    const cameraRig = new THREE.Group();
+    scene.add(cameraRig);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 50);
+    camera.position.set(0.32, 1.38, 0.88);
+    cameraRig.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearAlpha(0);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.localClippingEnabled = true;
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.98, -0.55);
+    controls.enableDamping = true;
+    controls.update();
+
+    // --- Eigener AR / VR-Button (unterstützt AR-Passthrough UND PCVR / VR-Modus!) ---
+    const arBtn = document.getElementById('arBtn');
+    const syncStatusEl = document.getElementById('syncStatus');
+    let currentSession = null;
+    let supportedXRMode = null; // 'immersive-ar' oder 'immersive-vr'
+    let isHandheldARSession = false;
+    let usingFloorSpace = true;
+    let calibrateFramesLeft = 0;
+    let heightStatusText = 'Desktop-Vorschau';
+    let gestureFeedbackText = '';
+    let gestureFeedbackUntil = 0;
+
+    // App-Modus State (Handy / iPad / Kamera-AR)
+    const isQuestBrowser = /OculusBrowser|Quest/i.test(navigator.userAgent);
+    const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isMobileOrTablet = !isQuestBrowser && (isAppleMobile || /Android|Mobile|Tablet/i.test(navigator.userAgent));
+    let appMode = 'vr'; // 'vr' | 'mobile'
+    let webxrARSupported = false;
+
+    function showGestureFeedback(text, durationMs = 2000) {
+      gestureFeedbackText = text;
+      gestureFeedbackUntil = performance.now() + durationMs;
+      redrawHUD();
+      if (typeof showMobileToast === 'function' && appMode === 'mobile') {
+        showMobileToast(text, durationMs);
+      }
+    }
+
+    if ('xr' in navigator) {
+      Promise.all([
+        navigator.xr.isSessionSupported('immersive-ar').catch(() => false),
+        navigator.xr.isSessionSupported('immersive-vr').catch(() => false)
+      ]).then(([arOk, vrOk]) => {
+        webxrARSupported = arOk;
+        if (arOk) {
+          supportedXRMode = 'immersive-ar';
+          arBtn.disabled = false;
+          arBtn.textContent = 'START AR';
+        } else if (vrOk) {
+          supportedXRMode = 'immersive-vr';
+          arBtn.disabled = false;
+          arBtn.textContent = 'START VR';
+        } else {
+          arBtn.textContent = 'AR/VR NICHT UNTERSTÜTZT';
+        }
+        if (typeof syncMobileUI === 'function') syncMobileUI();
+      });
+    } else {
+      arBtn.textContent = 'KEIN WEBXR';
+    }
+
+    arBtn.addEventListener('click', async () => {
+      if (currentSession) {
+        await currentSession.end();
+        return;
+      }
+      if (!supportedXRMode) return;
+      try {
+        let session = null;
+        try {
+          session = await navigator.xr.requestSession(supportedXRMode, {
+            requiredFeatures: ['local-floor'],
+            optionalFeatures: ['hand-tracking']
+          });
+          usingFloorSpace = true;
+          renderer.xr.setReferenceSpaceType('local-floor');
+        } catch (err) {
+          session = await navigator.xr.requestSession(supportedXRMode, {
+            optionalFeatures: ['local-floor', 'hand-tracking']
+          });
+          usingFloorSpace = false;
+          renderer.xr.setReferenceSpaceType('local');
+        }
+
+        currentSession = session;
+        const isVR = supportedXRMode === 'immersive-vr';
+        scene.background = isVR ? new THREE.Color(0x050911) : null;
+        arBtn.textContent = isVR ? 'EXIT VR' : 'EXIT AR';
+        session.addEventListener('end', () => {
+          currentSession = null;
+          scene.background = null;
+          arBtn.textContent = supportedXRMode === 'immersive-vr' ? 'START VR' : 'START AR';
+          heightStatusText = 'Desktop-Vorschau';
+          redrawHUD();
+        });
+
+        await renderer.xr.setSession(session);
+        calibrateFramesLeft = 6;
+      } catch (e) {
+        console.error('XR Start Fehler:', e);
+      }
+    });
+
+    // =========================================================================
+    // 2. BELEUCHTUNG & GLAS-TISCHFLÄCHE + PASSTHROUGH-SCHATTEN
+    // =========================================================================
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.45));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+    keyLight.position.set(1.6, 3.6, 1.6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+    rimLight.position.set(-1.5, 1.8, -1.8);
+    scene.add(rimLight);
+
+    let tableY = 0.92;
+    let showTable = true;
+    let autoSnap = true;
+
+    const tableGroup = new THREE.Group();
+    tableGroup.position.set(0, tableY, -0.55);
+
+    const tableVisualGroup = new THREE.Group();
+    tableGroup.add(tableVisualGroup);
+
+    const tableSurface = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.1, 0.75),
+      new THREE.MeshBasicMaterial({
+        color: 0x0ea5e9,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    tableSurface.rotation.x = -Math.PI / 2;
+    tableVisualGroup.add(tableSurface);
+
+    const borderLine = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.1, 0.75)),
+      new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 1.0 })
+    );
+    borderLine.rotation.x = -Math.PI / 2;
+    borderLine.position.y = 0.001;
+    tableVisualGroup.add(borderLine);
+
+    // Deutliches Stark-Lab Raster auf dem Glastisch (gut sichtbar auf Quest 2)
+    const gridHelper = new THREE.GridHelper(0.7, 14, 0x7dd3fc, 0x38bdf8);
+    gridHelper.material.transparent = true;
+    gridHelper.material.opacity = 0.30;
+    gridHelper.position.y = 0.0012;
+    tableVisualGroup.add(gridHelper);
+
+    // Passthrough-Schattenebene: bleibt auch sichtbar wenn der blaue Glastisch aus ist!
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 1.0),
+      new THREE.ShadowMaterial({ opacity: 0.42 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.0005;
+    shadowPlane.receiveShadow = true;
+    tableGroup.add(shadowPlane);
+
+    const landingRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.052, 0.074, 32),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.96 })
+    );
+    landingRing.rotation.x = -Math.PI / 2;
+    landingRing.position.y = 0.002;
+    landingRing.visible = false;
+    tableGroup.add(landingRing);
+
+    scene.add(tableGroup);
+
+    // =========================================================================
+    // 3. STARK-LAB HOLOGRAMM-SHADER (v2: schärferer Fresnel + Clipping-Support)
+    // =========================================================================
+    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10);
+    let sliceEnabled = false;
+
+    const holoMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0x22e8ff) },
+        uTime: { value: 0 },
+        uClipEnabled: { value: 0 },
+        uClipPlane: { value: new THREE.Vector4(0, -1, 0, 10) }
+      },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldPos = worldPos.xyz;
+          vNormal = normalize(normalMatrix * normal);
+          vec4 mvPosition = viewMatrix * worldPos;
+          vViewDir = normalize(-mvPosition.xyz);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uTime;
+        uniform float uClipEnabled;
+        uniform vec4 uClipPlane;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        varying vec3 vWorldPos;
+        void main() {
+          if (uClipEnabled > 0.5 && dot(vWorldPos, uClipPlane.xyz) + uClipPlane.w < 0.0) {
+            discard;
+          }
+          float ndotv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+          float fresnel = pow(1.0 - ndotv, 1.9);
+          float scanline = 0.90 + 0.10 * sin(vWorldPos.y * 120.0 - uTime * 3.2);
+          float pulse = 0.96 + 0.04 * sin(uTime * 2.0);
+          float alpha = clamp((0.24 + fresnel * 0.78) * scanline, 0.22, 0.96);
+          vec3 col = uColor * (0.85 + fresnel * 1.9) * pulse;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    });
+
+    const holoEdgeMaterial = new THREE.LineBasicMaterial({
+      color: 0xcffafe,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const highlightEdgeMaterial = new THREE.LineBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: false
+    });
+
+    // =========================================================================
+    // 4. GREIFBARE SCHNITTANSICHT (CLIPPING PLANE HANDLE)
+    // =========================================================================
+    const sliceGroup = new THREE.Group();
+    sliceGroup.visible = false;
+    scene.add(sliceGroup);
+
+    const sliceFrame = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.32, 0.32)),
+      new THREE.LineBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.92 })
+    );
+    sliceGroup.add(sliceFrame);
+
+    const sliceFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.32),
+      new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.09,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    sliceGroup.add(sliceFill);
+
+    const sliceHandle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.018, 0.018),
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x881337, roughness: 0.3 })
+    );
+    sliceHandle.position.set(0, 0.175, 0);
+    sliceGroup.add(sliceHandle);
+
+    const tmpSlicePos = new THREE.Vector3();
+    const tmpSliceNormal = new THREE.Vector3();
+    const tmpSliceQuat = new THREE.Quaternion();
+
+    function updateClippingPlaneFromHandle() {
+      if (!sliceEnabled) {
+        holoMaterial.uniforms.uClipEnabled.value = 0;
+        return;
+      }
+      sliceGroup.updateMatrixWorld(true);
+      sliceGroup.getWorldPosition(tmpSlicePos);
+      sliceGroup.getWorldQuaternion(tmpSliceQuat);
+      // Normale zeigt in -Z der Ebene (was vor der Ebene liegt, wird weggeschnitten)
+      tmpSliceNormal.set(0, 0, -1).applyQuaternion(tmpSliceQuat).normalize();
+      clipPlane.setFromNormalAndCoplanarPoint(tmpSliceNormal, tmpSlicePos);
+      holoMaterial.uniforms.uClipEnabled.value = 1;
+      holoMaterial.uniforms.uClipPlane.value.set(
+        clipPlane.normal.x,
+        clipPlane.normal.y,
+        clipPlane.normal.z,
+        clipPlane.constant
+      );
+    }
+
+    function setSliceEnabled(enabled) {
+      sliceEnabled = enabled;
+      sliceGroup.visible = sliceEnabled;
+      if (sliceEnabled) {
+        cadPivot.updateMatrixWorld(true);
+        const box = currentModel ? new THREE.Box3().setFromObject(currentModel) : null;
+        const center = box ? box.getCenter(new THREE.Vector3()) : cadPivot.position.clone();
+        sliceGroup.position.copy(center);
+        sliceGroup.rotation.set(0, tableGroup.rotation.y, 0);
+      }
+      applyClippingToMaterials();
+      updateClippingPlaneFromHandle();
+      syncDesktopButtons();
+      redrawHUD();
+    }
+
+    function applyClippingToMaterials() {
+      const planes = sliceEnabled ? [clipPlane] : [];
+      holoEdgeMaterial.clippingPlanes = planes;
+      highlightEdgeMaterial.clippingPlanes = planes;
+      if (!currentModel) return;
+      currentModel.traverse((child) => {
+        if (!child.isMesh || !child.userData.origMaterial) return;
+        const mats = Array.isArray(child.userData.origMaterial)
+          ? child.userData.origMaterial
+          : [child.userData.origMaterial];
+        for (const m of mats) {
+          m.clippingPlanes = planes;
+          m.clipShadows = true;
+          m.needsUpdate = true;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. CAD-BAUGRUPPE, EXPLOSIONSANSICHT, PARTS-LISTE & 3D-HOVER-LABEL
+    // =========================================================================
+    // --- Greifbares CAD-Objekt (modelOrientGroup richtet liegende Modelle sauber auf!) ---
+    const cadPivot = new THREE.Group();
+    const modelOrientGroup = new THREE.Group();
+    cadPivot.add(modelOrientGroup);
+    scene.add(cadPivot);
+
+    function rotateModel90(axis) {
+      if (!currentModel) return;
+      const qDelta = new THREE.Quaternion();
+      const vAxis = new THREE.Vector3(
+        axis === 'x' ? 1 : 0,
+        axis === 'y' ? 1 : 0,
+        axis === 'z' ? 1 : 0
+      );
+      qDelta.setFromAxisAngle(vAxis, Math.PI / 2);
+      modelOrientGroup.quaternion.premultiply(qDelta);
+      modelOrientGroup.updateMatrixWorld(true);
+      snapImmediateToTable();
+      updateDimensionsText();
+      showGestureFeedback(`↻ Modell um ${axis.toUpperCase()} +90° gedreht`, 1400);
+    }
+
+    function resetModelOrientation() {
+      modelOrientGroup.quaternion.identity();
+      modelOrientGroup.updateMatrixWorld(true);
+      snapImmediateToTable();
+      updateDimensionsText();
+      showGestureFeedback('↺ Ausrichtung zurückgesetzt', 1400);
+    }
+
+    let currentModel = null;
+    let currentLabel = 'Stark Core-Baugruppe';
+    let currentDimText = '–';
+    let highlightBox = null;
+
+    let renderMode = 'holo'; // 'holo' | 'solid' | 'wire'
+    let lockAssembly = true;
+    let useMMScale = true;
+    let baseModelScale = 1;
+    let rawModelSize = new THREE.Vector3(1, 1, 1);
+
+    // Explode-State & Animation-Mixer (.glb / .gltf Animationen!)
+    let explodeTarget = 0; // 0 = zusammen, 1 = explodiert
+    let explodeFactor = 0;
+    let animMixer = null;
+    let animActions = [];
+    let animPlaying = false;
+    let hasAnimations = false;
+
+    function toggleAnimation() {
+      if (!hasAnimations || !animMixer) {
+        showGestureFeedback('Keine Animation im Modell (.glb nötig)', 2000);
+        return;
+      }
+      animPlaying = !animPlaying;
+      showGestureFeedback(animPlaying ? '▶ Animation gestartet!' : '⏸ Animation pausiert', 1600);
+      syncDesktopButtons();
+      redrawHUD();
+    }
+
+    // Parts-Verwaltung
+    let modelParts = []; // { mesh, name, visible, explodeVec }
+    let selectedPartMesh = null;
+    let hoveredPartMesh = null;
+    let showPartsPanel = true;
+    let showHelpPanel = true;
+
+    const snapAnim = {
+      active: false,
+      targetObj: null,
+      targetPos: new THREE.Vector3(),
+      targetQuat: new THREE.Quaternion(),
+      onDone: null
+    };
+
+    // Live-Maßlinie (Einzelteil-Abstand & Messschieber)
+    const measureLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: 0xfacc15, depthTest: false })
+    );
+    measureLine.visible = false;
+    scene.add(measureLine);
+
+    const caliperDotA = new THREE.Mesh(
+      new THREE.SphereGeometry(0.008, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
+    );
+    const caliperDotB = caliperDotA.clone();
+    caliperDotA.visible = false;
+    caliperDotB.visible = false;
+    scene.add(caliperDotA);
+    scene.add(caliperDotB);
+
+    const measureCanvas = document.createElement('canvas');
+    measureCanvas.width = 300;
+    measureCanvas.height = 88;
+    const measureCtx = measureCanvas.getContext('2d');
+    const measureTex = new THREE.CanvasTexture(measureCanvas);
+    const measureSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: measureTex, transparent: true, depthTest: false })
+    );
+    measureSprite.scale.set(0.125, 0.037, 1);
+    measureSprite.visible = false;
+    scene.add(measureSprite);
+
+    function hideMeasureLine() {
+      measureLine.visible = false;
+      measureSprite.visible = false;
+      caliperDotA.visible = false;
+      caliperDotB.visible = false;
+    }
+
+    function updateMeasureLine(posA, posB, showEndpoints = false) {
+      const distMM = posA.distanceTo(posB) * 1000;
+      if (distMM < 3) {
+        hideMeasureLine();
+        return;
+      }
+      const attr = measureLine.geometry.attributes.position;
+      attr.setXYZ(0, posA.x, posA.y, posA.z);
+      attr.setXYZ(1, posB.x, posB.y, posB.z);
+      attr.needsUpdate = true;
+      measureLine.visible = true;
+
+      caliperDotA.visible = showEndpoints;
+      caliperDotB.visible = showEndpoints;
+      if (showEndpoints) {
+        caliperDotA.position.copy(posA);
+        caliperDotB.position.copy(posB);
+      }
+
+      measureCtx.clearRect(0, 0, 300, 88);
+      roundRect(measureCtx, 4, 4, 292, 80, 16);
+      measureCtx.fillStyle = 'rgba(12, 17, 24, 0.92)';
+      measureCtx.fill();
+      measureCtx.strokeStyle = '#facc15';
+      measureCtx.lineWidth = 4;
+      measureCtx.stroke();
+      measureCtx.fillStyle = '#ffffff';
+      measureCtx.font = 'bold 34px system-ui, sans-serif';
+      measureCtx.textAlign = 'center';
+      measureCtx.textBaseline = 'middle';
+      measureCtx.fillText(`${distMM.toFixed(1)} mm`, 150, 44);
+      measureTex.needsUpdate = true;
+
+      measureSprite.position.addVectors(posA, posB).multiplyScalar(0.5);
+      measureSprite.position.y += 0.032;
+      measureSprite.visible = true;
+    }
+
+    // 3D-Hover-Label direkt über dem Bauteil (wie im AugCAD-Video)
+    const hoverCanvas = document.createElement('canvas');
+    hoverCanvas.width = 420;
+    hoverCanvas.height = 84;
+    const hoverCtx = hoverCanvas.getContext('2d');
+    const hoverTex = new THREE.CanvasTexture(hoverCanvas);
+    const hoverLabelSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: hoverTex, transparent: true, depthTest: false })
+    );
+    hoverLabelSprite.scale.set(0.16, 0.032, 1);
+    hoverLabelSprite.visible = false;
+    scene.add(hoverLabelSprite);
+
+    let lastHoverLabelName = '';
+    function updateHoverLabel(mesh, worldPoint) {
+      if (!mesh) {
+        hoverLabelSprite.visible = false;
+        return;
+      }
+      const partName = mesh.userData.partName || mesh.name || 'Bauteil';
+      if (partName !== lastHoverLabelName) {
+        lastHoverLabelName = partName;
+        hoverCtx.clearRect(0, 0, 420, 84);
+        roundRect(hoverCtx, 6, 6, 408, 72, 18);
+        hoverCtx.fillStyle = 'rgba(10, 15, 24, 0.9)';
+        hoverCtx.fill();
+        hoverCtx.strokeStyle = '#38bdf8';
+        hoverCtx.lineWidth = 3;
+        hoverCtx.stroke();
+        hoverCtx.fillStyle = '#f8fafc';
+        hoverCtx.font = '600 28px system-ui, sans-serif';
+        hoverCtx.textAlign = 'center';
+        hoverCtx.textBaseline = 'middle';
+        const txt = partName.length > 24 ? partName.slice(0, 23) + '…' : partName;
+        hoverCtx.fillText(txt, 210, 42);
+        hoverTex.needsUpdate = true;
+      }
+      hoverLabelSprite.position.copy(worldPoint);
+      hoverLabelSprite.position.y += 0.045;
+      hoverLabelSprite.visible = true;
+    }
+
+    // Mehrteilige Demo-Baugruppe (Gehäuse + Elektronik-Kern + Zahnrad + Ring)
+    function createDemoAssembly() {
+      const group = new THREE.Group();
+
+      // 1. Front-Schale (Zahnrad-Flansch)
+      const teeth = 16;
+      const shape = new THREE.Shape();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i / (teeth * 2)) * Math.PI * 2;
+        const r = i % 2 === 0 ? 0.092 : 0.077;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      shape.closePath();
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, 0.032, 0, Math.PI * 2, true);
+      shape.holes.push(hole);
+
+      const gearGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.026, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2
+      });
+      gearGeo.rotateX(Math.PI / 2);
+      const gearMesh = new THREE.Mesh(
+        gearGeo,
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.5 })
+      );
+      gearMesh.name = 'Antriebsrad (16Z)';
+      group.add(gearMesh);
+
+      // 2. Zentral-Nabe / Rotor
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.031, 0.031, 0.085, 32),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.7 })
+      );
+      hub.name = 'Rotor-Nabe';
+      hub.position.y = 0.006;
+      group.add(hub);
+
+      // 3. Elektronik-Platine (oben/seitlich)
+      const pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.072, 0.008, 0.048),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.45, metalness: 0.25 })
+      );
+      pcb.name = 'Sensor-Platine';
+      pcb.position.set(0, 0.048, 0);
+      group.add(pcb);
+
+      // 4. Schutz-Kappe (Torus-Ring)
+      const cap = new THREE.Mesh(
+        new THREE.TorusGeometry(0.056, 0.0085, 16, 40),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.8 })
+      );
+      cap.name = 'Dichtungsring';
+      cap.rotation.x = Math.PI / 2;
+      cap.position.y = 0.028;
+      group.add(cap);
+
+      // 5. Boden-Flansch
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.064, 0.068, 0.014, 32),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.6 })
+      );
+      base.name = 'Basis-Flansch';
+      base.position.y = -0.038;
+      group.add(base);
+
+      return group;
+    }
+
+    function applyRenderMode() {
+      if (!currentModel) return;
+      currentModel.traverse((child) => {
+        if (!child.isMesh) return;
+        if (!child.userData.origMaterial) child.userData.origMaterial = child.material;
+        const edgeLine = child.userData.edgeLine;
+        if (renderMode === 'holo') {
+          child.material = holoMaterial;
+          child.castShadow = false;
+          if (edgeLine) edgeLine.visible = true;
+        } else {
+          child.material = child.userData.origMaterial;
+          if (Array.isArray(child.material)) {
+            child.material.forEach((m) => { m.wireframe = (renderMode === 'wire'); });
+          } else {
+            child.material.wireframe = (renderMode === 'wire');
+          }
+          child.castShadow = true;
+          if (edgeLine) edgeLine.visible = (child === selectedPartMesh);
+        }
+      });
+      applyClippingToMaterials();
+      syncDesktopButtons();
+    }
+
+    function updateDimensionsText() {
+      if (!currentModel) return;
+      cadPivot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      currentDimText = `${(size.x * 1000).toFixed(0)} × ${(size.y * 1000).toFixed(0)} × ${(size.z * 1000).toFixed(0)} mm`;
+      redrawHUD();
+      if (typeof syncMobileUI === 'function') syncMobileUI();
+    }
+
+    function toggleExplode() {
+      explodeTarget = explodeTarget > 0.5 ? 0 : 1;
+      if (explodeTarget < 0.5) {
+        modelParts.forEach((p) => { p.mesh.userData.detached = false; });
+      }
+      showGestureFeedback(explodeTarget > 0.5 ? '✌️ Explosionsansicht AN' : '✌️ Baugruppe zusammen');
+      syncDesktopButtons();
+      redrawHUD();
+    }
+
+    function setModel(obj, label = 'CAD-Modell', autoScaleToMM = true) {
+      if (currentModel && currentModel.parent) currentModel.parent.remove(currentModel);
+      if (highlightBox && highlightBox.parent) { highlightBox.parent.remove(highlightBox); highlightBox = null; }
+      modelOrientGroup.quaternion.identity();
+      hideMeasureLine();
+      hoverLabelSprite.visible = false;
+
+      currentModel = obj;
+      currentLabel = label;
+      explodeTarget = 0;
+      explodeFactor = 0;
+      selectedPartMesh = null;
+      modelParts = [];
+
+      // Bounding-Box vor dem Zentrieren berechnen
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(rawModelSize);
+      const maxRaw = Math.max(rawModelSize.x, rawModelSize.y, rawModelSize.z) || 0.1;
+
+      currentModel.position.sub(center);
+      modelOrientGroup.add(currentModel);
+      currentModel.updateMatrixWorld(true);
+
+      let partIdx = 1;
+      const partBox = new THREE.Box3();
+      const partCenter = new THREE.Vector3();
+
+      currentModel.traverse((child) => {
+        if (!child.isMesh) return;
+        child.receiveShadow = true;
+        if (!child.material) {
+          child.material = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.38, metalness: 0.35 });
+        }
+        child.userData.origMaterial = child.material;
+        child.userData.origLocalPos = child.position.clone();
+        child.userData.origLocalQuat = child.quaternion.clone();
+        child.userData.detached = false;
+
+        const cleanName = (child.name && child.name.trim()) ? child.name.trim() : `Teil ${partIdx}`;
+        child.userData.partName = cleanName;
+        partIdx++;
+
+        // Eigene Bounding-Box pro Einzelteil (bewegt & dreht sich 1:1 mit dem Teil)
+        child.geometry.computeBoundingBox();
+        if (child.geometry.boundingBox) {
+          const ownBox = new THREE.Box3Helper(child.geometry.boundingBox.clone(), 0x38bdf8);
+          ownBox.visible = false;
+          ownBox.raycast = () => {};
+          child.add(ownBox);
+          child.userData.ownBox = ownBox;
+        }
+
+        // Stark-Lab Konturkanten (nur wenn Geometrie nicht riesig ist)
+        const vertCount = child.geometry?.attributes?.position?.count || 0;
+        if (vertCount > 0 && vertCount < 85000) {
+          const edges = new THREE.EdgesGeometry(child.geometry, 24);
+          const line = new THREE.LineSegments(edges, holoEdgeMaterial);
+          line.raycast = () => {}; // Nicht den Raycaster stören
+          child.add(line);
+          child.userData.edgeLine = line;
+        }
+
+        // Explode-Richtung vom Baugruppen-Zentrum nach außen berechnen
+        partBox.setFromObject(child);
+        partBox.getCenter(partCenter);
+        cadPivot.worldToLocal(partCenter);
+        const dir = partCenter.clone();
+        if (dir.lengthSq() < 1e-6) {
+          dir.set(0, 1, 0);
+        } else {
+          dir.normalize();
+        }
+        // Lokaler Explode-Vektor (proportional zur Modellgröße)
+        const explodeVec = dir.multiplyScalar(maxRaw * 0.55);
+        child.userData.explodeVec = explodeVec;
+
+        modelParts.push({ mesh: child, name: cleanName, visible: true, explodeVec });
+      });
+
+      const localBox = new THREE.Box3().setFromObject(currentModel);
+      highlightBox = new THREE.Box3Helper(localBox, 0x38bdf8);
+      highlightBox.visible = false;
+      modelOrientGroup.add(highlightBox);
+
+      applyRenderMode();
+      applyScaleMode(autoScaleToMM);
+      if (isHandheldARSession && handheldPlaced) {
+        snapImmediateToTable();
+      } else {
+        placeModelOnTable();
+      }
+      partsPage = 0;
+      redrawPartsHUD();
+      redrawHUD();
+      if (typeof syncMobileUI === 'function') syncMobileUI();
+      if (typeof renderMobilePartsList === 'function') renderMobilePartsList();
+      if (typeof renderMobileFilesList === 'function') renderMobileFilesList();
+    }
+
+    function applyScaleMode(isFromFile = true) {
+      if (!currentModel) return;
+      if (!isFromFile) {
+        baseModelScale = 1;
+      } else if (useMMScale) {
+        const maxDim = Math.max(rawModelSize.x, rawModelSize.y, rawModelSize.z);
+        baseModelScale = maxDim > 2 ? 0.001 : 1.0;
+      } else {
+        const maxDim = Math.max(rawModelSize.x, rawModelSize.y, rawModelSize.z) || 1;
+        baseModelScale = 0.28 / maxDim;
+      }
+      cadPivot.scale.setScalar(baseModelScale);
+      updateDimensionsText();
+    }
+
+    function snapImmediateToTable() {
+      if (!currentModel) return;
+      snapAnim.active = false;
+      cadPivot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(currentModel);
+      cadPivot.position.y += (tableY + 0.002) - box.min.y;
+      updateDimensionsText();
+    }
+
+    function placeModelOnTable() {
+      cadPivot.position.set(tableGroup.position.x, tableY, tableGroup.position.z);
+      cadPivot.rotation.set(0, tableGroup.rotation.y, 0);
+      snapImmediateToTable();
+    }
+
+    // --- Höhen-Kalibrierung für Tisch + alle 3 AR-Panels ---
+    function calibrateWorkspaceFromFrame(frame) {
+      const refSpace = renderer.xr.getReferenceSpace();
+      if (!refSpace || !frame) return false;
+      const pose = frame.getViewerPose(refSpace);
+      if (!pose) return false;
+
+      cameraRig.position.set(0, 0, 0);
+      cameraRig.rotation.set(0, 0, 0);
+      cameraRig.updateMatrixWorld(true);
+
+      const p = pose.transform.position;
+      const o = pose.transform.orientation;
+      const headPos = new THREE.Vector3(p.x, p.y, p.z);
+      const headQuat = new THREE.Quaternion(o.x, o.y, o.z, o.w);
+
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat);
+      forward.y = 0;
+      if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+      forward.normalize();
+
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const yaw = Math.atan2(-forward.x, -forward.z);
+
+      if (usingFloorSpace && headPos.y > 0.6) {
+        tableY = headPos.y > 1.35 ? (headPos.y - 0.62) : (headPos.y - 0.42);
+        heightStatusText = `Augen: ${Math.round(headPos.y * 100)} cm • Tisch: ${Math.round(tableY * 100)} cm`;
+      } else {
+        tableY = headPos.y - 0.48;
+        heightStatusText = `Relativ-Modus • Tisch: -48 cm`;
+      }
+
+      tableGroup.position.set(
+        headPos.x + forward.x * 0.58,
+        tableY,
+        headPos.z + forward.z * 0.58
+      );
+      tableGroup.rotation.set(0, yaw, 0);
+
+      // Links: Workbench-Panel
+      const hudY = headPos.y - 0.14;
+      hudGroup.position.set(
+        headPos.x + forward.x * 0.60 - right.x * 0.46,
+        hudY,
+        headPos.z + forward.z * 0.60 - right.z * 0.46
+      );
+      hudGroup.lookAt(headPos.x, hudY, headPos.z);
+
+      // Rechts: Parts-Panel
+      partsGroup.position.set(
+        headPos.x + forward.x * 0.60 + right.x * 0.46,
+        hudY,
+        headPos.z + forward.z * 0.60 + right.z * 0.46
+      );
+      partsGroup.lookAt(headPos.x, hudY, headPos.z);
+
+      // Oben Mitte: Gesten-Hilfe-Panel
+      const helpY = headPos.y + 0.22;
+      helpGroup.position.set(
+        headPos.x + forward.x * 0.85,
+        helpY,
+        headPos.z + forward.z * 0.85
+      );
+      helpGroup.lookAt(headPos.x, helpY - 0.1, headPos.z);
+
+      placeModelOnTable();
+      redrawHUD();
+      redrawPartsHUD();
+      return true;
+    }
+
+    function triggerMagneticSnap(force = false) {
+      if (!currentModel || (!autoSnap && !force)) return;
+      cadPivot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const distY = box.min.y - tableY;
+
+      const localInTable = tableGroup.worldToLocal(cadPivot.position.clone());
+      const overTable = Math.abs(localInTable.x) < 0.55 && Math.abs(localInTable.z) < 0.375;
+      const nearTable = overTable && distY < 0.22 && distY > -0.25;
+
+      if (force || nearTable) {
+        const euler = new THREE.Euler().setFromQuaternion(cadPivot.quaternion, 'YXZ');
+        const snapAngle = (a) => {
+          const nearest = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+          return (force || Math.abs(a - nearest) < 0.55) ? nearest : a;
+        };
+        euler.x = snapAngle(euler.x);
+        euler.z = snapAngle(euler.z);
+        snapAnim.targetQuat.setFromEuler(euler);
+
+        const oldQ = cadPivot.quaternion.clone();
+        cadPivot.quaternion.copy(snapAnim.targetQuat);
+        cadPivot.updateMatrixWorld(true);
+        const alignedBox = new THREE.Box3().setFromObject(currentModel);
+        const targetY = cadPivot.position.y + ((tableY + 0.002) - alignedBox.min.y);
+        cadPivot.quaternion.copy(oldQ);
+        cadPivot.updateMatrixWorld(true);
+
+        snapAnim.targetObj = cadPivot;
+        snapAnim.targetPos.set(
+          force ? tableGroup.position.x : cadPivot.position.x,
+          targetY,
+          force ? tableGroup.position.z : cadPivot.position.z
+        );
+        snapAnim.onDone = null;
+        snapAnim.active = true;
+        showGestureFeedback('🧲 Auf Tisch eingerastet', 1400);
+      }
+    }
+
+    // Einzelteil: entweder magnetisch wieder in Baugruppe einrasten ODER eigenständig auf dem Tisch ablegen
+    function triggerPartSnap(partMesh) {
+      if (!partMesh || !partMesh.parent || !partMesh.userData.origLocalPos) return;
+      partMesh.parent.updateMatrixWorld(true);
+
+      const curWorldPos = new THREE.Vector3();
+      partMesh.getWorldPosition(curWorldPos);
+      const origWorldPos = partMesh.parent.localToWorld(partMesh.userData.origLocalPos.clone());
+
+      // 1. Nah an der Originalposition -> wieder in die Baugruppe einrasten!
+      if (curWorldPos.distanceTo(origWorldPos) < 0.055) {
+        snapAnim.targetObj = partMesh;
+        snapAnim.targetPos.copy(partMesh.userData.origLocalPos);
+        snapAnim.targetQuat.copy(partMesh.userData.origLocalQuat);
+        snapAnim.onDone = () => {
+          partMesh.userData.detached = false;
+        };
+        snapAnim.active = true;
+        showGestureFeedback(`🔗 ${partMesh.userData.partName || 'Teil'} zusammengesetzt`, 1600);
+        return;
+      }
+
+      // 2. Sonst prüfen, ob das Einzelteil auf dem Tisch abgelegt wird
+      if (!autoSnap) return;
+      partMesh.updateMatrixWorld(true);
+      const partBox = new THREE.Box3().setFromObject(partMesh);
+      const distY = partBox.min.y - tableY;
+      const localInTable = tableGroup.worldToLocal(curWorldPos.clone());
+      const overTable = Math.abs(localInTable.x) < 0.55 && Math.abs(localInTable.z) < 0.375;
+
+      if (overTable && distY < 0.22 && distY > -0.25) {
+        // Welt-Rotation sanft auf nächstes 90°-Raster ausrichten
+        const worldQ = new THREE.Quaternion();
+        partMesh.getWorldQuaternion(worldQ);
+        const euler = new THREE.Euler().setFromQuaternion(worldQ, 'YXZ');
+        const snap90 = (a) => {
+          const nearest = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+          return Math.abs(a - nearest) < 0.55 ? nearest : a;
+        };
+        euler.x = snap90(euler.x);
+        euler.z = snap90(euler.z);
+        const targetWorldQ = new THREE.Quaternion().setFromEuler(euler);
+
+        const parentWorldQ = new THREE.Quaternion();
+        partMesh.parent.getWorldQuaternion(parentWorldQ);
+        const targetLocalQ = parentWorldQ.clone().invert().multiply(targetWorldQ);
+
+        // Temporär anwenden, um exakte Unterkante zu bestimmen
+        const oldQ = partMesh.quaternion.clone();
+        partMesh.quaternion.copy(targetLocalQ);
+        partMesh.updateMatrixWorld(true);
+        const alignedBox = new THREE.Box3().setFromObject(partMesh);
+        const targetWorldPos = curWorldPos.clone();
+        targetWorldPos.y += (tableY + 0.002) - alignedBox.min.y;
+        const targetLocalPos = partMesh.parent.worldToLocal(targetWorldPos);
+        partMesh.quaternion.copy(oldQ);
+        partMesh.updateMatrixWorld(true);
+
+        snapAnim.targetObj = partMesh;
+        snapAnim.targetPos.copy(targetLocalPos);
+        snapAnim.targetQuat.copy(targetLocalQ);
+        snapAnim.onDone = null;
+        snapAnim.active = true;
+        partMesh.userData.detached = true;
+        showGestureFeedback(`🧲 ${partMesh.userData.partName || 'Teil'} auf Tisch abgelegt`, 1500);
+      }
+    }
+
+    function resetPosition() {
+      snapAnim.active = false;
+      explodeTarget = 0;
+      explodeFactor = 0;
+      hideMeasureLine();
+
+      if (currentModel) {
+        currentModel.traverse((c) => {
+          if (c.isMesh && c.userData.origLocalPos) {
+            c.position.copy(c.userData.origLocalPos);
+            c.quaternion.copy(c.userData.origLocalQuat);
+            c.userData.detached = false;
+            c.visible = true;
+          }
+        });
+        modelParts.forEach((p) => { p.visible = true; });
+        redrawPartsHUD();
+      }
+
+      if (renderer.xr.isPresenting) {
+        calibrateFramesLeft = 1;
+      } else {
+        cameraRig.position.set(0, 0, 0);
+        cameraRig.rotation.set(0, 0, 0);
+        placeModelOnTable();
+      }
+      syncDesktopButtons();
+      redrawHUD();
+    }
+
+    // =========================================================================
+    // 6. LOKALER APP-SPEICHER (IndexedDB — 100% OHNE PC!), LIVE-SYNC & LOADER
+    // =========================================================================
+    let serverFiles = [];
+    let localFiles = []; // { name, size, updatedAt }
+    let filePage = 0;
+    const FILES_PER_PAGE = 4;
+    let syncedVersion = 0;
+    let serverAvailable = false;
+
+    const IDB_NAME = 'stark-lab-cad-db';
+    const IDB_STORE = 'models';
+
+    function openModelDB() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: 'name' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveModelToLocalDB(file) {
+      try {
+        const db = await openModelDB();
+        const buf = await file.arrayBuffer();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put({
+            name: file.name,
+            type: file.type || 'application/octet-stream',
+            size: buf.byteLength,
+            updatedAt: Date.now(),
+            data: buf
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        await refreshLocalFilesList();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function refreshLocalFilesList() {
+      try {
+        const db = await openModelDB();
+        localFiles = await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).getAll();
+          req.onsuccess = () => {
+            const list = (req.result || []).map((r) => ({
+              name: r.name,
+              size: r.size || 0,
+              updatedAt: r.updatedAt || 0,
+              isLocal: true
+            }));
+            list.sort((a, b) => b.updatedAt - a.updatedAt);
+            resolve(list);
+          };
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        localFiles = [];
+      }
+      redrawHUD();
+      if (typeof renderMobileFilesList === 'function') renderMobileFilesList();
+    }
+
+    async function loadModelFromLocalDB(name) {
+      try {
+        const db = await openModelDB();
+        const rec = await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(name);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (!rec || !rec.data) return false;
+        const blob = new Blob([rec.data], { type: rec.type || 'application/octet-stream' });
+        loadModelFromUrl(URL.createObjectURL(blob), rec.name);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function deleteModelFromLocalDB(name) {
+      try {
+        const db = await openModelDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).delete(name);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) { /* ignore */ }
+      await refreshLocalFilesList();
+    }
+
+    function getCombinedModels() {
+      const seen = new Set();
+      const out = [{ name: 'Stark Core-Baugruppe (5 Teile)', isDemo: true }];
+      for (const lf of localFiles) {
+        seen.add(lf.name);
+        out.push({ name: lf.name, isLocal: true, size: lf.size });
+      }
+      for (const sf of serverFiles) {
+        if (!seen.has(sf.name)) {
+          out.push({ name: sf.name, href: sf.href, isServer: true });
+        }
+      }
+      return out;
+    }
+
+    async function scanServerFiles() {
+      await refreshLocalFilesList();
+      try {
+        const apiRes = await fetch('/api/current', { cache: 'no-store' });
+        if (apiRes.ok) {
+          serverAvailable = true;
+          const data = await apiRes.json();
+          serverFiles = data.files || [];
+          filePage = 0;
+          if (data.version && data.version > syncedVersion && data.file) {
+            syncedVersion = data.version;
+            loadModelFromUrl(data.file + '?v=' + data.version, data.name || 'CAD-Modell');
+          }
+          if (syncStatusEl && data.lanUrl) {
+            syncStatusEl.innerHTML = `<b>Eigenständig + Live-Sync aktiv!</b><br>App/VR: <code>${data.lanUrl}</code>`;
+          }
+          redrawHUD();
+          if (typeof renderMobileFilesList === 'function') renderMobileFilesList();
+          return;
+        }
+      } catch (e) { /* kein Server — App läuft 100% eigenständig offline! */ }
+
+      serverAvailable = false;
+      serverFiles = [];
+      if (syncStatusEl) {
+        syncStatusEl.innerHTML = `<b>Eigenständiger App-Modus (ohne PC)</b><br>Dateien werden lokal auf deinem Gerät gespeichert.`;
+      }
+      redrawHUD();
+      if (typeof renderMobileFilesList === 'function') renderMobileFilesList();
+    }
+
+    // Live-Polling nur aktiv halten, wenn ein Server erreichbar ist (spart Akku im Offline-Modus!)
+    setInterval(async () => {
+      if (!serverAvailable) return;
+      try {
+        const res = await fetch('/api/current', { cache: 'no-store' });
+        if (!res.ok) { serverAvailable = false; return; }
+        const data = await res.json();
+        if (Array.isArray(data.files) && data.files.length !== serverFiles.length) {
+          serverFiles = data.files;
+          redrawHUD();
+          if (typeof renderMobileFilesList === 'function') renderMobileFilesList();
+        }
+        if (data.version && data.version > syncedVersion && data.file) {
+          syncedVersion = data.version;
+          loadModelFromUrl(data.file + '?v=' + data.version, data.name || 'CAD-Modell');
+          showGestureFeedback(`📡 Vom PC geladen: ${data.name}`, 2500);
+        }
+      } catch (e) { serverAvailable = false; }
+    }, 1500);
+
+    async function handleLocalFileAndSync(file) {
+      if (!file) return;
+      // 1. Sofort lokal anzeigen
+      loadModelFromUrl(URL.createObjectURL(file), file.name);
+      // 2. Dauerhaft direkt auf dem Gerät speichern (funktioniert ab sofort ohne PC & offline!)
+      const savedLocally = await saveModelToLocalDB(file);
+      if (savedLocally) {
+        showGestureFeedback(`💾 "${file.name}" lokal gespeichert`, 2200);
+      }
+      // 3. Optional an PC-Server syncen, falls verbunden
+      if (serverAvailable) {
+        try {
+          if (syncStatusEl) syncStatusEl.textContent = `Sende "${file.name}" an VR/Quest…`;
+          const res = await fetch('/api/upload?name=' + encodeURIComponent(file.name), {
+            method: 'POST',
+            body: file
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.version) syncedVersion = data.version;
+            if (syncStatusEl) syncStatusEl.innerHTML = `<b>✓ "${file.name}" lokal &amp; für VR/App bereit!</b>`;
+            scanServerFiles();
+          }
+        } catch (e) {
+          if (syncStatusEl) syncStatusEl.textContent = `"${file.name}" lokal gespeichert (offline).`;
+        }
+      } else if (syncStatusEl) {
+        syncStatusEl.textContent = `"${file.name}" lokal auf diesem Gerät gespeichert (kein PC nötig).`;
+      }
+    }
+
+    async function deleteCurrentModel() {
+      if (!currentModel) return;
+      const nameToDelete = currentLabel;
+      const isLocal = localFiles.some((f) => f.name === nameToDelete);
+      const isServerFile = serverFiles.some((f) => f.name === nameToDelete);
+
+      if (isLocal) {
+        await deleteModelFromLocalDB(nameToDelete);
+      }
+
+      if (isServerFile && serverAvailable) {
+        try {
+          const res = await fetch('/api/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: nameToDelete })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.version) syncedVersion = data.version;
+            serverFiles = data.files || [];
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      // Aktuelles Modell aus der Szene entfernen
+      if (currentModel && currentModel.parent) { currentModel.parent.remove(currentModel); currentModel = null; }
+      if (highlightBox && highlightBox.parent) { highlightBox.parent.remove(highlightBox); highlightBox = null; }
+      if (animMixer) { animMixer.stopAllAction(); animMixer = null; }
+      animActions = [];
+      hasAnimations = false;
+      animPlaying = false;
+      modelParts = [];
+      selectedPartMesh = null;
+      hoveredPartMesh = null;
+      hideMeasureLine();
+      hoverLabelSprite.visible = false;
+      currentLabel = 'Leer (kein Modell)';
+      currentDimText = '–';
+      showGestureFeedback(`🗑 "${nameToDelete}" gelöscht`, 2000);
+      redrawPartsHUD();
+      redrawHUD();
+      if (typeof syncMobileUI === 'function') syncMobileUI();
+      if (typeof renderMobilePartsList === 'function') renderMobilePartsList();
+      if (typeof renderMobileFilesList === 'function') renderMobileFilesList();
+    }
+
+    function deleteSinglePart(partObj) {
+      if (!partObj || !partObj.mesh) return;
+      const mesh = partObj.mesh;
+      const pName = partObj.name;
+      if (mesh.parent) mesh.parent.remove(mesh);
+      if (selectedPartMesh === mesh) selectedPartMesh = null;
+      if (hoveredPartMesh === mesh) { hoveredPartMesh = null; hoverLabelSprite.visible = false; }
+      modelParts = modelParts.filter((p) => p !== partObj);
+      showGestureFeedback(`🗑 "${pName}" entfernt`, 1600);
+      updateDimensionsText();
+      redrawPartsHUD();
+      redrawHUD();
+    }
+
+    function loadModelFromUrl(url, label) {
+      if (animMixer) { animMixer.stopAllAction(); animMixer = null; }
+      animActions = [];
+      hasAnimations = false;
+      animPlaying = false;
+
+      const ext = label.split('.').pop().toLowerCase();
+      if (ext === 'stl') {
+        new STLLoader().load(url, (geo) => {
+          geo.computeVertexNormals();
+          const mesh = new THREE.Mesh(
+            geo,
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.36, metalness: 0.35 })
+          );
+          mesh.name = label.replace(/\.[^.]+$/, '');
+          const g = new THREE.Group();
+          g.add(mesh);
+          setModel(g, label, true);
+          syncDesktopButtons();
+        });
+      } else if (ext === 'obj') {
+        new OBJLoader().load(url, (obj) => {
+          setModel(obj, label, true);
+          syncDesktopButtons();
+        });
+      } else if (ext === 'glb' || ext === 'gltf') {
+        new GLTFLoader().load(url, (gltf) => {
+          setModel(gltf.scene, label, true);
+          if (gltf.animations && gltf.animations.length > 0) {
+            animMixer = new THREE.AnimationMixer(gltf.scene);
+            animActions = gltf.animations.map((clip) => {
+              const act = animMixer.clipAction(clip);
+              act.loop = THREE.LoopRepeat;
+              act.play();
+              return act;
+            });
+            hasAnimations = true;
+            animPlaying = true;
+            showGestureFeedback(`▶ Animation erkannt (${gltf.animations.length} Clip${gltf.animations.length > 1 ? 's' : ''})!`, 2600);
+          }
+          syncDesktopButtons();
+          redrawHUD();
+        });
+      }
+    }
+
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      if (f) handleLocalFileAndSync(f);
+    });
+    const dropOverlay = document.getElementById('drop-overlay');
+    window.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.add('show'); });
+    window.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.remove('show'); });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropOverlay.classList.remove('show');
+      const f = e.dataTransfer.files[0];
+      if (f) handleLocalFileAndSync(f);
+    });
+
+    // =========================================================================
+    // 7. SCHWEBENDE 3D-PANELS: WORKBENCH (LINKS), PARTS (RECHTS), HILFE (OBEN)
+    // =========================================================================
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    // --- A) WORKBENCH-HUD (LINKS) ---
+    const HUD_W = 1024;
+    const HUD_H = 1360;
+    const hudCanvas = document.createElement('canvas');
+    hudCanvas.width = HUD_W;
+    hudCanvas.height = HUD_H;
+    const hudCtx = hudCanvas.getContext('2d');
+    const hudTexture = new THREE.CanvasTexture(hudCanvas);
+    hudTexture.colorSpace = THREE.SRGBColorSpace;
+    hudTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    const hudGroup = new THREE.Group();
+    hudGroup.position.set(-0.52, 1.15, -0.55);
+    hudGroup.rotation.y = 0.36;
+    scene.add(hudGroup);
+
+    const hudPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.48, 0.48 * (HUD_H / HUD_W)),
+      new THREE.MeshBasicMaterial({ map: hudTexture, transparent: true })
+    );
+    hudGroup.add(hudPlane);
+
+    const hudHandle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.018, 0.014),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 })
+    );
+    hudHandle.position.set(0, -0.48 * (HUD_H / HUD_W) / 2 - 0.028, 0.005);
+    hudHandle.userData.dragGroup = hudGroup;
+    hudGroup.add(hudHandle);
+
+    let hudRegions = [];
+    let hoveredRegionId = null;
+    let caliperMode = false;
+
+    function redrawHUD() {
+      const ctx = hudCtx;
+      ctx.clearRect(0, 0, HUD_W, HUD_H);
+      hudRegions = [];
+
+      roundRect(ctx, 12, 12, HUD_W - 24, HUD_H - 24, 44);
+      ctx.fillStyle = 'rgba(6, 10, 18, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 40px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('WORKBENCH • STARK LAB', 54, 44);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '600 32px system-ui, sans-serif';
+      const shortName = currentLabel.length > 28 ? currentLabel.slice(0, 27) + '…' : currentLabel;
+      ctx.fillText(shortName, 54, 98);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 25px system-ui, sans-serif';
+      ctx.fillText(`Maße: ${currentDimText}`, 54, 140);
+
+      const showToast = performance.now() < gestureFeedbackUntil && gestureFeedbackText;
+      ctx.fillStyle = showToast ? '#facc15' : '#38bdf8';
+      ctx.font = showToast ? 'bold 25px system-ui, sans-serif' : '500 23px system-ui, sans-serif';
+      ctx.fillText(showToast ? gestureFeedbackText : heightStatusText, 54, 174);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(54, 214, HUD_W - 108, 2);
+
+      const drawBtn = (id, label, x, y, w, h, active, onClick) => {
+        const isHover = hoveredRegionId === id;
+        roundRect(ctx, x, y, w, h, 22);
+        if (active) {
+          ctx.fillStyle = isHover ? '#0ea5e9' : 'rgba(14, 165, 233, 0.78)';
+        } else {
+          ctx.fillStyle = isHover ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)';
+        }
+        ctx.fill();
+        ctx.lineWidth = isHover ? 4 : 2;
+        ctx.strokeStyle = isHover ? '#ffffff' : (active ? '#7dd3fc' : 'rgba(255,255,255,0.16)');
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '600 27px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + w / 2, y + h / 2);
+
+        hudRegions.push({ id, x, y, w, h, onClick });
+      };
+
+      const bw = 444;
+      const bh = 80;
+      const gap = 28;
+      const x1 = 54;
+      const x2 = x1 + bw + gap;
+
+      // Zeile 1: Ansicht & Baugruppe
+      const modeLabel = renderMode === 'holo' ? 'Ansicht: Hologramm' : (renderMode === 'solid' ? 'Ansicht: Solid' : 'Ansicht: Drahtgitter');
+      drawBtn('mode', modeLabel, x1, 236, bw, bh, renderMode === 'holo', () => {
+        renderMode = renderMode === 'holo' ? 'solid' : (renderMode === 'solid' ? 'wire' : 'holo');
+        applyRenderMode();
+      });
+
+      drawBtn('lock', lockAssembly ? 'Baugruppe: Gesperrt' : 'Einzelteile: Frei', x2, 236, bw, bh, !lockAssembly, () => {
+        lockAssembly = !lockAssembly;
+        if (lockAssembly && !caliperMode) hideMeasureLine();
+      });
+
+      // Zeile 2: Explode & Schnittansicht (NEU!)
+      drawBtn('explode', explodeTarget > 0.5 ? '✌️ Explode: An' : '✌️ Explode: Aus', x1, 334, bw, bh, explodeTarget > 0.5, () => {
+        toggleExplode();
+      });
+
+      drawBtn('slice', sliceEnabled ? 'Schnittansicht: An' : 'Schnittansicht: Aus', x2, 334, bw, bh, sliceEnabled, () => {
+        setSliceEnabled(!sliceEnabled);
+      });
+
+      // Zeile 3: Messschieber & Maßstab
+      drawBtn('caliper', caliperMode ? '📏 Messschieber: An' : '📏 Messschieber: Aus', x1, 432, bw, bh, caliperMode, () => {
+        caliperMode = !caliperMode;
+        if (!caliperMode) hideMeasureLine();
+        syncDesktopButtons();
+      });
+
+      drawBtn('scale', useMMScale ? 'Maßstab: 1:1 (mm)' : 'Maßstab: Auto', x2, 432, bw, bh, useMMScale, () => {
+        useMMScale = !useMMScale;
+        applyScaleMode(currentLabel !== 'Stark Core-Baugruppe');
+        snapImmediateToTable();
+      });
+
+      // Zeile 4: Tisch & Reset
+      drawBtn('table', showTable ? 'Glastisch: An' : 'Glastisch: Nur Schatten', x1, 530, bw, bh, showTable, () => {
+        showTable = !showTable;
+        tableVisualGroup.visible = showTable;
+      });
+
+      drawBtn('reset', 'Auf meine Höhe / Reset', x2, 530, bw, bh, false, () => {
+        resetPosition();
+      });
+
+      // Zeile 5: Panels + Animation ein-/ausschalten
+      const bw3 = 290;
+      const gap3 = 23;
+      drawBtn('toggle_parts', showPartsPanel ? 'Parts: An' : 'Parts: Aus', x1, 628, bw3, 68, showPartsPanel, () => {
+        showPartsPanel = !showPartsPanel;
+        partsGroup.visible = showPartsPanel;
+        syncDesktopButtons();
+      });
+
+      drawBtn('toggle_help', showHelpPanel ? 'Hilfe: An' : 'Hilfe: Aus', x1 + bw3 + gap3, 628, bw3, 68, showHelpPanel, () => {
+        showHelpPanel = !showHelpPanel;
+        helpGroup.visible = showHelpPanel;
+        syncDesktopButtons();
+      });
+
+      const animLbl = !hasAnimations ? 'Anim: Keine' : (animPlaying ? '⏸ Anim: Läuft' : '▶ Anim: Start');
+      drawBtn('toggle_anim', animLbl, x1 + (bw3 + gap3) * 2, 628, bw3, 68, animPlaying, () => {
+        toggleAnimation();
+      });
+
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(54, 718, HUD_W - 108, 2);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('MODELLE IM ORDNER', 54, 744);
+
+      drawBtn('refresh', '↻ Neu', HUD_W - 494, 730, 195, 54, false, () => {
+        scanServerFiles();
+      });
+
+      drawBtn('del_model', '🗑 Löschen', HUD_W - 284, 730, 230, 54, false, () => {
+        deleteCurrentModel();
+      });
+
+      const listY = 804;
+      const rowH = 76;
+      const allItems = getCombinedModels();
+      const totalPages = Math.max(1, Math.ceil(allItems.length / FILES_PER_PAGE));
+      filePage = Math.min(filePage, totalPages - 1);
+      const visibleItems = allItems.slice(filePage * FILES_PER_PAGE, (filePage + 1) * FILES_PER_PAGE);
+
+      visibleItems.forEach((item, idx) => {
+        const y = listY + idx * (rowH + 14);
+        const isSelected = (item.isDemo && currentLabel === 'Stark Core-Baugruppe') || (!item.isDemo && currentLabel === item.name);
+        const prefix = item.isLocal ? '💾 ' : (item.isServer ? '📡 ' : '');
+        const label = (prefix + item.name).length > 34 ? (prefix + item.name).slice(0, 33) + '…' : (prefix + item.name);
+        drawBtn(`file_${idx}`, label, 54, y, HUD_W - 108, rowH, isSelected, () => {
+          if (item.isDemo) setModel(createDemoAssembly(), 'Stark Core-Baugruppe', false);
+          else if (item.isLocal) loadModelFromLocalDB(item.name);
+          else loadModelFromUrl(item.href, item.name);
+        });
+      });
+
+      if (totalPages > 1) {
+        const navY = 1228;
+        drawBtn('prev', '← Zurück', 54, navY, 260, 72, false, () => { filePage = Math.max(0, filePage - 1); });
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${filePage + 1} / ${totalPages}`, HUD_W / 2, navY + 36);
+        drawBtn('next', 'Weiter →', HUD_W - 314, navY, 260, 72, false, () => { filePage = Math.min(totalPages - 1, filePage + 1); });
+      } else {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 24px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Unten am weißen Balken greifen zum Verschieben', HUD_W / 2, 1280);
+      }
+
+      hudTexture.needsUpdate = true;
+    }
+
+    // --- B) PARTS-PANEL (RECHTS, WIE BEI AUGCAD) ---
+    const PARTS_W = 820;
+    const PARTS_H = 1120;
+    const partsCanvas = document.createElement('canvas');
+    partsCanvas.width = PARTS_W;
+    partsCanvas.height = PARTS_H;
+    const partsCtx = partsCanvas.getContext('2d');
+    const partsTexture = new THREE.CanvasTexture(partsCanvas);
+    partsTexture.colorSpace = THREE.SRGBColorSpace;
+    partsTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    const partsGroup = new THREE.Group();
+    partsGroup.position.set(0.50, 1.15, -0.55);
+    partsGroup.rotation.y = -0.36;
+    scene.add(partsGroup);
+
+    const partsPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.40, 0.40 * (PARTS_H / PARTS_W)),
+      new THREE.MeshBasicMaterial({ map: partsTexture, transparent: true })
+    );
+    partsGroup.add(partsPlane);
+
+    const partsHandle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.018, 0.014),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 })
+    );
+    partsHandle.position.set(0, -0.40 * (PARTS_H / PARTS_W) / 2 - 0.028, 0.005);
+    partsHandle.userData.dragGroup = partsGroup;
+    partsGroup.add(partsHandle);
+
+    let partsRegions = [];
+    let hoveredPartsId = null;
+    let partsPage = 0;
+    const PARTS_PER_PAGE = 7;
+
+    function selectPart(mesh) {
+      if (selectedPartMesh && selectedPartMesh.userData.edgeLine) {
+        selectedPartMesh.userData.edgeLine.material = holoEdgeMaterial;
+      }
+      selectedPartMesh = (selectedPartMesh === mesh) ? null : mesh;
+      if (selectedPartMesh && selectedPartMesh.userData.edgeLine) {
+        selectedPartMesh.userData.edgeLine.material = highlightEdgeMaterial;
+        selectedPartMesh.userData.edgeLine.visible = true;
+      }
+      applyRenderMode();
+      redrawPartsHUD();
+    }
+
+    function redrawPartsHUD() {
+      const ctx = partsCtx;
+      ctx.clearRect(0, 0, PARTS_W, PARTS_H);
+      partsRegions = [];
+
+      roundRect(ctx, 12, 12, PARTS_W - 24, PARTS_H - 24, 40);
+      ctx.fillStyle = 'rgba(6, 10, 18, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 38px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`PARTS (${modelParts.length})`, 46, 42);
+
+      const drawPBtn = (id, label, x, y, w, h, active, onClick, align = 'center') => {
+        const isHover = hoveredPartsId === id;
+        roundRect(ctx, x, y, w, h, 18);
+        ctx.fillStyle = active
+          ? (isHover ? '#0ea5e9' : 'rgba(14, 165, 233, 0.72)')
+          : (isHover ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)');
+        ctx.fill();
+        ctx.lineWidth = isHover ? 3 : 2;
+        ctx.strokeStyle = isHover ? '#ffffff' : (active ? '#7dd3fc' : 'rgba(255,255,255,0.14)');
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '600 26px system-ui, sans-serif';
+        ctx.textAlign = align;
+        ctx.textBaseline = 'middle';
+        const tx = align === 'left' ? x + 22 : x + w / 2;
+        ctx.fillText(label, tx, y + h / 2);
+
+        partsRegions.push({ id, x, y, w, h, onClick });
+      };
+
+      // Alle einblenden Button
+      drawPBtn('show_all', 'Alle zeigen', PARTS_W - 246, 36, 200, 56, false, () => {
+        modelParts.forEach((p) => { p.visible = true; p.mesh.visible = true; });
+        redrawPartsHUD();
+      });
+
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(46, 114, PARTS_W - 92, 2);
+
+      const totalPages = Math.max(1, Math.ceil(modelParts.length / PARTS_PER_PAGE));
+      partsPage = Math.min(partsPage, totalPages - 1);
+      const slice = modelParts.slice(partsPage * PARTS_PER_PAGE, (partsPage + 1) * PARTS_PER_PAGE);
+
+      const startY = 140;
+      const rowH = 98;
+      slice.forEach((part, i) => {
+        const y = startY + i * (rowH + 14);
+        const isSel = selectedPartMesh === part.mesh;
+
+        // Sichtbarkeits-Button (klar lesbar auf Quest 2)
+        drawPBtn(`eye_${i}`, part.visible ? 'AN' : 'AUS', 46, y, 88, rowH, part.visible, () => {
+          part.visible = !part.visible;
+          part.mesh.visible = part.visible;
+          redrawPartsHUD();
+        });
+
+        // Teil-Name (Auswählen/Hervorheben)
+        const shortN = part.name.length > 18 ? part.name.slice(0, 17) + '…' : part.name;
+        drawPBtn(`part_${i}`, shortN, 146, y, PARTS_W - 294, rowH, isSel, () => {
+          selectPart(part.mesh);
+        }, 'left');
+
+        // Einzelteil löschen
+        drawPBtn(`del_p_${i}`, 'DEL', PARTS_W - 136, y, 90, rowH, false, () => {
+          deleteSinglePart(part);
+        });
+      });
+
+      if (totalPages > 1) {
+        const navY = 985;
+        drawPBtn('p_prev', '←', 46, navY, 180, 74, false, () => { partsPage = Math.max(0, partsPage - 1); redrawPartsHUD(); });
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${partsPage + 1} / ${totalPages}`, PARTS_W / 2, navY + 37);
+        drawPBtn('p_next', '→', PARTS_W - 226, navY, 180, 74, false, () => { partsPage = Math.min(totalPages - 1, partsPage + 1); redrawPartsHUD(); });
+      } else {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 23px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Tippen = Hervorheben • 👁 = Ein-/Ausblenden', PARTS_W / 2, 1040);
+      }
+
+      partsTexture.needsUpdate = true;
+    }
+
+    // --- C) GESTEN-HILFE-PANEL (OBEN MITTE, WIE BEI AUGCAD) ---
+    const HELP_W = 1280;
+    const HELP_H = 440;
+    const helpCanvas = document.createElement('canvas');
+    helpCanvas.width = HELP_W;
+    helpCanvas.height = HELP_H;
+    const helpCtx = helpCanvas.getContext('2d');
+    const helpTexture = new THREE.CanvasTexture(helpCanvas);
+    helpTexture.colorSpace = THREE.SRGBColorSpace;
+    helpTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    const helpGroup = new THREE.Group();
+    helpGroup.position.set(0, 1.56, -0.78);
+    helpGroup.rotation.x = 0.14;
+    scene.add(helpGroup);
+
+    const helpPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.68 * (HELP_H / HELP_W)),
+      new THREE.MeshBasicMaterial({ map: helpTexture, transparent: true })
+    );
+    helpGroup.add(helpPlane);
+
+    const helpHandle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.014, 0.012),
+      new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.75 })
+    );
+    helpHandle.position.set(0, -0.68 * (HELP_H / HELP_W) / 2 - 0.022, 0.005);
+    helpHandle.userData.dragGroup = helpGroup;
+    helpGroup.add(helpHandle);
+
+    function drawHelpPanel() {
+      const ctx = helpCtx;
+      ctx.clearRect(0, 0, HELP_W, HELP_H);
+      roundRect(ctx, 10, 10, HELP_W - 20, HELP_H - 20, 34);
+      ctx.fillStyle = 'rgba(11, 16, 24, 0.88)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('HAND-GESTEN • STARK LAB', 42, 32);
+
+      const items = [
+        ['🤏 Greifen & Drehen', 'Daumen + Zeigefinger am Modell'],
+        ['👐 Skalieren (2 Hände)', 'Beide Hände pinchen & ziehen'],
+        ['✌️ Explode-Ansicht', 'Peace-Zeichen kurz halten'],
+        ['📏 Messschieber', 'Beide Hände: Daumen + Mittelfinger'],
+        ['🧲 Tisch-Snap', 'Daumen + Ringfinger tippen'],
+        ['✂️ Schnittansicht', 'Roten Rahmen greifen & schieben']
+      ];
+
+      items.forEach(([title, desc], idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const x = 42 + col * 406;
+        const y = 96 + row * 158;
+
+        roundRect(ctx, x, y, 384, 134, 20);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 26px system-ui, sans-serif';
+        ctx.fillText(title, x + 22, y + 26);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '500 22px system-ui, sans-serif';
+        ctx.fillText(desc, x + 22, y + 74);
+      });
+
+      helpTexture.needsUpdate = true;
+    }
+    drawHelpPanel();
+
+    const dragHandles = [hudHandle, partsHandle, helpHandle];
+
+    // =========================================================================
+    // 8. WIREFRAME-HÄNDE, GESTEN (✌️ EXPLODE, 📏 CALIPERS, 🧲 SNAP) & CONTROLLER
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const slots = [];
+
+    const HAND_BONES = [
+      ['wrist', 'thumb-metacarpal'], ['thumb-metacarpal', 'thumb-phalanx-proximal'],
+      ['thumb-phalanx-proximal', 'thumb-phalanx-distal'], ['thumb-phalanx-distal', 'thumb-tip'],
+      ['wrist', 'index-finger-metacarpal'], ['index-finger-metacarpal', 'index-finger-phalanx-proximal'],
+      ['index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate'],
+      ['index-finger-phalanx-intermediate', 'index-finger-phalanx-distal'], ['index-finger-phalanx-distal', 'index-finger-tip'],
+      ['wrist', 'middle-finger-metacarpal'], ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal'],
+      ['middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate'],
+      ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal'], ['middle-finger-phalanx-distal', 'middle-finger-tip'],
+      ['wrist', 'ring-finger-metacarpal'], ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal'],
+      ['ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate'],
+      ['ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal'], ['ring-finger-phalanx-distal', 'ring-finger-tip'],
+      ['wrist', 'pinky-finger-metacarpal'], ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal'],
+      ['pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate'],
+      ['pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal'], ['pinky-finger-phalanx-distal', 'pinky-finger-tip'],
+      ['index-finger-phalanx-proximal', 'middle-finger-phalanx-proximal'],
+      ['middle-finger-phalanx-proximal', 'ring-finger-phalanx-proximal'],
+      ['ring-finger-phalanx-proximal', 'pinky-finger-phalanx-proximal']
+    ];
+
+    function createSlot(index) {
+      const controller = renderer.xr.getController(index);
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, -0.04),
+        new THREE.Vector3(0, 0, -2.5)
+      ]);
+      const rayLine = new THREE.Line(
+        lineGeo,
+        new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.95 })
+      );
+      controller.add(rayLine);
+
+      // Quest-2-Stil Ziel-Cursor (Ring + Punkt, sehr gut sichtbar auf Panels)
+      const reticle = new THREE.Group();
+      const reticleRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.0085, 0.013, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false })
+      );
+      const reticleDot = new THREE.Mesh(
+        new THREE.CircleGeometry(0.0045, 16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, depthTest: false })
+      );
+      reticle.add(reticleRing);
+      reticle.add(reticleDot);
+      reticle.visible = false;
+      scene.add(reticle);
+
+      const hand = renderer.xr.getHand(index);
+
+      // Leuchtende Wireframe-Hand (Kontur-Skelett, extra hell für Quest 2)
+      const bonePositions = new Float32Array(HAND_BONES.length * 2 * 3);
+      const boneGeo = new THREE.BufferGeometry();
+      boneGeo.setAttribute('position', new THREE.BufferAttribute(bonePositions, 3));
+      const skeletonLines = new THREE.LineSegments(
+        boneGeo,
+        new THREE.LineBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.96,
+          depthTest: false
+        })
+      );
+      skeletonLines.frustumCulled = false;
+      skeletonLines.visible = false;
+      scene.add(skeletonLines);
+
+      const tipGeo = new THREE.SphereGeometry(0.0075, 10, 10);
+      const thumbDot = new THREE.Mesh(tipGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false }));
+      const indexDot = new THREE.Mesh(tipGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false }));
+      thumbDot.visible = false;
+      indexDot.visible = false;
+      scene.add(thumbDot);
+      scene.add(indexDot);
+
+      const pinchAnchor = new THREE.Object3D();
+      scene.add(pinchAnchor);
+      const pinchDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.013, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
+      );
+      pinchDot.visible = false;
+      pinchAnchor.add(pinchDot);
+
+      const slot = {
+        controller, hand, rayLine, reticle, reticleRing, reticleDot,
+        skeletonLines, thumbDot, indexDot, pinchAnchor, pinchDot,
+        inputSource: null, isHandMode: false, isPinching: false,
+        isMiddlePinching: false,
+        peaceHoldTime: 0, lastPeaceTrigger: 0, lastRingSnap: 0,
+        anchorInitialized: false,
+        handStableTime: 0,
+        lastRawAnchorPos: new THREE.Vector3(),
+        frozenTime: 0,
+        smoothRayOrigin: new THREE.Vector3(),
+        smoothRayDir: new THREE.Vector3(0, 0, -1),
+        rayInitialized: false,
+        hoveredBtnRegion: null,
+        hoveredBtnTime: 0,
+        isGrabbingCAD: false, grabbedTarget: null, grabType: null,
+        grabStartHandPos: new THREE.Vector3(),
+        grabStartHandQuatInv: new THREE.Quaternion(),
+        grabStartTargetPos: new THREE.Vector3(),
+        grabStartTargetQuat: new THREE.Quaternion(),
+        isGrabbingSlice: false, sliceStartHandPos: new THREE.Vector3(), sliceStartObjPos: new THREE.Vector3(),
+        sliceStartHandQuatInv: new THREE.Quaternion(), sliceStartObjQuat: new THREE.Quaternion(),
+        rayGrabDist: 0, rayGrabOffset: new THREE.Vector3(),
+        draggedPanelGroup: null, hudDragDist: 0, hudDragOffset: new THREE.Vector3(),
+        lastClickTime: 0
+      };
+
+      controller.addEventListener('connected', (e) => {
+        slot.inputSource = e.data;
+        slot.isHandMode = Boolean(e.data && e.data.hand);
+      });
+      controller.addEventListener('disconnected', () => {
+        slot.inputSource = null;
+        slot.isHandMode = false;
+        slot.anchorInitialized = false;
+        slot.skeletonLines.visible = false;
+        slot.thumbDot.visible = false;
+        slot.indexDot.visible = false;
+        releaseSlot(slot);
+      });
+
+      controller.addEventListener('selectstart', () => { if (!slot.isHandMode) handleActionStart(slot); });
+      controller.addEventListener('selectend', () => { if (!slot.isHandMode) releaseSlot(slot); });
+      controller.addEventListener('squeezestart', () => { if (!slot.isHandMode) handleActionStart(slot, true); });
+      controller.addEventListener('squeezeend', () => { if (!slot.isHandMode) releaseSlot(slot); });
+
+      cameraRig.add(controller);
+      cameraRig.add(hand);
+      slots.push(slot);
+    }
+
+    createSlot(0);
+    createSlot(1);
+
+    const rayOrigin = new THREE.Vector3();
+    const rayDir = new THREE.Vector3();
+    const rayQuat = new THREE.Quaternion();
+
+    function getSlotRay(slot) {
+      slot.controller.updateMatrixWorld(true);
+      slot.controller.getWorldPosition(rayOrigin);
+      slot.controller.getWorldQuaternion(rayQuat);
+      rayDir.set(0, 0, -1).applyQuaternion(rayQuat).normalize();
+
+      // Leichte Glättung im Hand-Modus (stabiler Quest-2-Pointer ohne Pinch-Wackeln)
+      if (slot.isHandMode) {
+        if (!slot.rayInitialized) {
+          slot.smoothRayOrigin.copy(rayOrigin);
+          slot.smoothRayDir.copy(rayDir);
+          slot.rayInitialized = true;
+        } else {
+          slot.smoothRayOrigin.lerp(rayOrigin, 0.45);
+          slot.smoothRayDir.lerp(rayDir, 0.38).normalize();
+        }
+        raycaster.set(slot.smoothRayOrigin, slot.smoothRayDir);
+        return { origin: slot.smoothRayOrigin.clone(), dir: slot.smoothRayDir.clone() };
+      }
+
+      raycaster.set(rayOrigin, rayDir);
+      return { origin: rayOrigin.clone(), dir: rayDir.clone() };
+    }
+
+    function getSlotGrabOrigin(slot) {
+      const p = new THREE.Vector3();
+      (slot.isHandMode ? slot.pinchAnchor : slot.controller).getWorldPosition(p);
+      return p;
+    }
+
+    function getSlotGrabQuat(slot) {
+      const q = new THREE.Quaternion();
+      (slot.isHandMode ? slot.pinchAnchor : slot.controller).getWorldQuaternion(q);
+      return q;
+    }
+
+    function findNearestPart(worldPos) {
+      if (!currentModel) return null;
+      if (lockAssembly) {
+        cadPivot.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(currentModel);
+        box.expandByScalar(0.06);
+        return box.containsPoint(worldPos) ? cadPivot : null;
+      }
+      let best = null;
+      let bestDist = 0.14;
+      const tmpBox = new THREE.Box3();
+      const tmpCenter = new THREE.Vector3();
+      currentModel.traverse((c) => {
+        if (!c.isMesh || !c.visible) return;
+        tmpBox.setFromObject(c);
+        tmpBox.getCenter(tmpCenter);
+        const d = tmpCenter.distanceTo(worldPos);
+        if (d < bestDist) { bestDist = d; best = c; }
+      });
+      return best;
+    }
+
+    let activeCADSlots = [];
+    let isTwoHandScaling = false;
+
+    let twoHandStartDist = 0.1;
+    let twoHandLastDist = 0.1;
+    let twoHandStartScale = 1;
+    const twoHandStartMid = new THREE.Vector3();
+    const twoHandStartPivotPos = new THREE.Vector3();
+    const tmpA = new THREE.Vector3();
+    const tmpB = new THREE.Vector3();
+    const tmpMid = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const deltaQuat = new THREE.Quaternion();
+
+    function initSlotGrabAnchor(s) {
+      const target = s.grabbedTarget || cadPivot;
+      target.updateMatrixWorld(true);
+      if (s.grabType === 'direct') {
+        s.grabStartHandPos.copy(getSlotGrabOrigin(s));
+        s.grabStartHandQuatInv.copy(getSlotGrabQuat(s)).invert();
+        target.getWorldPosition(s.grabStartTargetPos);
+        target.getWorldQuaternion(s.grabStartTargetQuat);
+      } else if (s.grabType === 'ray') {
+        const { origin, dir } = getSlotRay(s);
+        target.getWorldPosition(tmpA);
+        s.rayGrabDist = origin.distanceTo(tmpA);
+        const pt = origin.clone().addScaledVector(dir, s.rayGrabDist);
+        s.rayGrabOffset.copy(tmpA).sub(pt);
+      }
+    }
+
+    function syncCADGrabState() {
+      activeCADSlots = slots.filter((s) => s.isGrabbingCAD);
+      if (activeCADSlots.length > 0) snapAnim.active = false;
+
+      // 2-Hand-Skalieren NUR wenn BEIDE Hände direkt am Modell (grabType === 'direct') sind!
+      // Eine entspannte Hand unten am Tisch/Schoß oder ein Laser-Grab löst NIEMALS Skalieren aus.
+      isTwoHandScaling =
+        activeCADSlots.length === 2 &&
+        activeCADSlots[0].grabbedTarget === cadPivot &&
+        activeCADSlots[1].grabbedTarget === cadPivot &&
+        activeCADSlots[0].grabType === 'direct' &&
+        activeCADSlots[1].grabType === 'direct';
+
+      if (isTwoHandScaling) {
+        tmpA.copy(getSlotGrabOrigin(activeCADSlots[0]));
+        tmpB.copy(getSlotGrabOrigin(activeCADSlots[1]));
+        twoHandStartDist = Math.max(tmpA.distanceTo(tmpB), 0.08);
+        twoHandLastDist = twoHandStartDist;
+        twoHandStartScale = cadPivot.scale.x;
+        twoHandStartMid.addVectors(tmpA, tmpB).multiplyScalar(0.5);
+        twoHandStartPivotPos.copy(cadPivot.position);
+      } else {
+        for (const s of activeCADSlots) {
+          initSlotGrabAnchor(s);
+        }
+      }
+    }
+
+    function tryClickCanvasPanel(hits, w, h, regions, slot) {
+      if (hits.length === 0 || !hits[0].uv) return false;
+      const px = hits[0].uv.x * w;
+      const py = (1 - hits[0].uv.y) * h;
+      const now = performance.now();
+      if (now - slot.lastClickTime > 250) {
+        for (const reg of regions) {
+          if (px >= reg.x && px <= reg.x + reg.w && py >= reg.y && py <= reg.y + reg.h) {
+            slot.lastClickTime = now;
+            reg.onClick();
+            redrawHUD();
+            redrawPartsHUD();
+            return true;
+          }
+        }
+      }
+      return true;
+    }
+
+    function handleActionStart(slot, preferGrabOnly = false) {
+      getSlotRay(slot);
+      const handPos = getSlotGrabOrigin(slot);
+
+      // 1. Schnittansicht-Rahmen greifen (direkt oder per Laser)
+      if (sliceEnabled) {
+        sliceHandle.getWorldPosition(tmpA);
+        const directSlice = handPos.distanceTo(tmpA) < 0.11;
+        const raySliceHits = raycaster.intersectObject(sliceHandle, false);
+        if (directSlice || raySliceHits.length > 0) {
+          slot.isGrabbingSlice = true;
+          slot.sliceStartHandPos.copy(handPos);
+          slot.sliceStartHandQuatInv.copy(getSlotGrabQuat(slot)).invert();
+          sliceGroup.getWorldPosition(slot.sliceStartObjPos);
+          sliceGroup.getWorldQuaternion(slot.sliceStartObjQuat);
+          return;
+        }
+      }
+
+      if (!preferGrabOnly) {
+        // 2. Verschiebe-Balken der 3 Panels
+        const activeHandles = dragHandles.filter((h) => h.userData.dragGroup.visible);
+        const handleHits = raycaster.intersectObjects(activeHandles, false);
+        if (handleHits.length > 0) {
+          const grp = handleHits[0].object.userData.dragGroup;
+          slot.draggedPanelGroup = grp;
+          slot.hudDragDist = handleHits[0].distance;
+          slot.hudDragOffset.copy(grp.position).sub(handleHits[0].point);
+          return;
+        }
+
+        // 3. Quest-2 Sticky-Button-Klick: Wenn Hand gerade auf einen Button gezielt hat, direkt klicken (kein Pinch-Wackeln!)
+        const now = performance.now();
+        if (slot.hoveredBtnRegion && (now - slot.hoveredBtnTime < 220) && (now - slot.lastClickTime > 250)) {
+          slot.lastClickTime = now;
+          slot.hoveredBtnRegion.onClick();
+          redrawHUD();
+          redrawPartsHUD();
+          return;
+        }
+
+        // 4. Workbench-HUD Klick
+        const hudHits = raycaster.intersectObject(hudPlane, false);
+        if (tryClickCanvasPanel(hudHits, HUD_W, HUD_H, hudRegions, slot)) return;
+
+        // 5. Parts-Panel Klick
+        if (partsGroup.visible) {
+          const partsHits = raycaster.intersectObject(partsPlane, false);
+          if (tryClickCanvasPanel(partsHits, PARTS_W, PARTS_H, partsRegions, slot)) return;
+        }
+      }
+
+      // 6. Direktes Greifen am CAD-Modell (jedes Einzelteil unabhängig; 2-Hand-Skalieren NUR wenn beide Hände direkt am Modell sind!)
+      const directTarget = findNearestPart(handPos);
+      if (directTarget) {
+        // Falls die andere Hand nur per Laser (aus der Ferne) gehalten hat, übernimmt diese direkte Hand sauber
+        if (directTarget === cadPivot) {
+          for (const other of slots) {
+            if (other !== slot && other.isGrabbingCAD && other.grabType === 'ray') {
+              other.isGrabbingCAD = false;
+              other.grabbedTarget = null;
+              other.grabType = null;
+            }
+          }
+        }
+        slot.isGrabbingCAD = true;
+        slot.grabbedTarget = directTarget;
+        slot.grabType = 'direct';
+        syncCADGrabState();
+        return;
+      }
+
+      // 7. Laser-Greifen am CAD-Modell (nur wenn nicht bereits eine Hand das Modell direkt hält)
+      if (currentModel && activeCADSlots.length === 0) {
+        const cadHits = raycaster.intersectObject(currentModel, true).filter((h) => h.object.isMesh && h.object.visible);
+        if (cadHits.length > 0) {
+          slot.isGrabbingCAD = true;
+          slot.grabbedTarget = lockAssembly ? cadPivot : cadHits[0].object;
+          slot.grabType = 'ray';
+          slot.rayGrabDist = cadHits[0].distance;
+          slot.grabbedTarget.getWorldPosition(tmpA);
+          slot.rayGrabOffset.copy(tmpA).sub(cadHits[0].point);
+          syncCADGrabState();
+        }
+      }
+    }
+
+    function releaseSlot(slot) {
+      slot.draggedPanelGroup = null;
+      slot.isGrabbingSlice = false;
+      if (slot.isGrabbingCAD) {
+        const releasedTarget = slot.grabbedTarget;
+        const wasWhole = releasedTarget === cadPivot;
+        slot.isGrabbingCAD = false;
+        slot.grabbedTarget = null;
+        slot.grabType = null;
+        const wasCount = activeCADSlots.length;
+        syncCADGrabState();
+        if (wasWhole && wasCount >= 1 && activeCADSlots.length === 0) {
+          triggerMagneticSnap();
+        } else if (!wasWhole && releasedTarget && activeCADSlots.length === 0) {
+          triggerPartSnap(releasedTarget);
+        }
+      }
+    }
+
+    // --- Hand-Tracking & Gesten-Erkennung (zuverlässig auf Quest 2) ---
+    const PINCH_START_DIST = 0.022;
+    const PINCH_END_DIST = 0.036;
+    const thumbPos = new THREE.Vector3();
+    const indexPos = new THREE.Vector3();
+    const middlePos = new THREE.Vector3();
+    const ringPos = new THREE.Vector3();
+    const pinkyPos = new THREE.Vector3();
+    const wristPos = new THREE.Vector3();
+    const targetAnchorPos = new THREE.Vector3();
+    const targetWristQuat = new THREE.Quaternion();
+    const bonePosA = new THREE.Vector3();
+    const bonePosB = new THREE.Vector3();
+
+    function dropLostHand(slot) {
+      slot.skeletonLines.visible = false;
+      slot.thumbDot.visible = false;
+      slot.indexDot.visible = false;
+      slot.pinchDot.visible = false;
+      slot.anchorInitialized = false;
+      slot.isMiddlePinching = false;
+      slot.peaceHoldTime = 0;
+      if (slot.isPinching || slot.isGrabbingCAD || slot.isGrabbingSlice || slot.draggedPanelGroup) {
+        slot.isPinching = false;
+        releaseSlot(slot);
+      }
+    }
+
+    function updateHands(dt) {
+      const now = performance.now();
+
+      for (const slot of slots) {
+        slot.hand.updateMatrixWorld(true);
+        const joints = slot.hand.joints;
+        const thumb = joints['thumb-tip'];
+        const index = joints['index-finger-tip'];
+        const middle = joints['middle-finger-tip'];
+        const ring = joints['ring-finger-tip'];
+        const pinky = joints['pinky-finger-tip'];
+        const wrist = joints['wrist'];
+
+        const handVisible = Boolean(thumb && index && wrist && thumb.visible && index.visible);
+
+        if (!handVisible) {
+          dropLostHand(slot);
+          continue;
+        }
+
+        thumb.getWorldPosition(thumbPos);
+        index.getWorldPosition(indexPos);
+        wrist.getWorldPosition(wristPos);
+        targetAnchorPos.addVectors(thumbPos, indexPos).multiplyScalar(0.5);
+
+        slot.isHandMode = true;
+
+        // Wireframe-Hand-Skelett aktualisieren
+        const posArr = slot.skeletonLines.geometry.attributes.position.array;
+        let ptr = 0;
+        let drawn = false;
+        for (const [aName, bName] of HAND_BONES) {
+          const ja = joints[aName];
+          const jb = joints[bName];
+          if (ja && jb && ja.visible && jb.visible) {
+            ja.getWorldPosition(bonePosA);
+            jb.getWorldPosition(bonePosB);
+            posArr[ptr++] = bonePosA.x; posArr[ptr++] = bonePosA.y; posArr[ptr++] = bonePosA.z;
+            posArr[ptr++] = bonePosB.x; posArr[ptr++] = bonePosB.y; posArr[ptr++] = bonePosB.z;
+            drawn = true;
+          } else {
+            posArr[ptr++] = 0; posArr[ptr++] = 0; posArr[ptr++] = 0;
+            posArr[ptr++] = 0; posArr[ptr++] = 0; posArr[ptr++] = 0;
+          }
+        }
+        slot.skeletonLines.geometry.attributes.position.needsUpdate = true;
+        slot.skeletonLines.visible = drawn;
+
+        slot.thumbDot.position.copy(thumbPos);
+        slot.indexDot.position.copy(indexPos);
+        slot.thumbDot.visible = true;
+        slot.indexDot.visible = true;
+
+        wrist.getWorldQuaternion(targetWristQuat);
+
+        if (!slot.anchorInitialized) {
+          slot.pinchAnchor.position.copy(targetAnchorPos);
+          slot.pinchAnchor.quaternion.copy(targetWristQuat);
+          slot.anchorInitialized = true;
+        } else {
+          slot.pinchAnchor.position.lerp(targetAnchorPos, 0.5);
+          slot.pinchAnchor.quaternion.slerp(targetWristQuat, 0.35);
+        }
+        slot.pinchAnchor.updateMatrixWorld(true);
+
+        // 1. Standard-Pinch (Daumen + Zeigefinger — Quest 2 Sweet-Spot)
+        const pinchDist = thumbPos.distanceTo(indexPos);
+        const nearPinch = pinchDist < 0.032;
+        slot.thumbDot.material.color.setHex(slot.isPinching ? 0x22c55e : (nearPinch ? 0xfacc15 : 0x38bdf8));
+        slot.indexDot.material.color.setHex(slot.isPinching ? 0x22c55e : (nearPinch ? 0xfacc15 : 0x38bdf8));
+        slot.pinchDot.visible = slot.isPinching;
+
+        if (!slot.isPinching && pinchDist < PINCH_START_DIST) {
+          slot.isPinching = true;
+          slot.pinchDot.visible = true;
+          handleActionStart(slot);
+        } else if (slot.isPinching && pinchDist > PINCH_END_DIST) {
+          slot.isPinching = false;
+          slot.pinchDot.visible = false;
+          releaseSlot(slot);
+        }
+
+        // 2. Mittelfinger-Pinch (für 2-Hand-Messschieber)
+        if (middle && middle.visible) {
+          middle.getWorldPosition(middlePos);
+          const midDist = thumbPos.distanceTo(middlePos);
+          slot.isMiddlePinching = !slot.isPinching && midDist < 0.017;
+        } else {
+          slot.isMiddlePinching = false;
+        }
+
+        // 3. Ringfinger-Pinch -> Tisch-Snap (wie bei AugCAD)
+        if (ring && ring.visible && !slot.isPinching && !slot.isGrabbingCAD) {
+          ring.getWorldPosition(ringPos);
+          if (thumbPos.distanceTo(ringPos) < 0.016 && pinchDist > 0.045 && now - slot.lastRingSnap > 1000) {
+            slot.lastRingSnap = now;
+            triggerMagneticSnap(true);
+            showGestureFeedback('🧲 Tisch-Snap ausgeführt');
+          }
+        }
+
+        // 4. ✌️ Peace-Zeichen -> Explode-Ansicht umschalten!
+        if (!slot.isPinching && !slot.isGrabbingCAD && middle && ring && pinky && middle.visible && ring.visible && pinky.visible) {
+          middle.getWorldPosition(middlePos);
+          ring.getWorldPosition(ringPos);
+          pinky.getWorldPosition(pinkyPos);
+
+          const dIndex = indexPos.distanceTo(wristPos);
+          const dMiddle = middlePos.distanceTo(wristPos);
+          const dRing = ringPos.distanceTo(wristPos);
+          const dPinky = pinkyPos.distanceTo(wristPos);
+          const vSpread = indexPos.distanceTo(middlePos);
+
+          const isPeace =
+            dIndex > 0.135 &&
+            dMiddle > 0.135 &&
+            dRing < 0.115 &&
+            dPinky < 0.110 &&
+            vSpread > 0.022 &&
+            pinchDist > 0.045;
+
+          if (isPeace) {
+            slot.peaceHoldTime += dt;
+            if (slot.peaceHoldTime > 0.35 && now - slot.lastPeaceTrigger > 1300) {
+              slot.lastPeaceTrigger = now;
+              slot.peaceHoldTime = 0;
+              toggleExplode();
+            }
+          } else {
+            slot.peaceHoldTime = Math.max(0, slot.peaceHoldTime - dt * 2);
+          }
+        } else {
+          slot.peaceHoldTime = 0;
+        }
+      }
+
+      // Live-Messschieber zwischen beiden Händen (Button ODER beide Hände Daumen+Mittelfinger)
+      const bothHandsVisible = slots[0].isHandMode && slots[1].isHandMode && slots[0].anchorInitialized && slots[1].anchorInitialized;
+      const bothMiddlePinch = bothHandsVisible && slots[0].isMiddlePinching && slots[1].isMiddlePinching;
+      if ((caliperMode && bothHandsVisible) || bothMiddlePinch) {
+        slots[0].indexDot.getWorldPosition(tmpA);
+        slots[1].indexDot.getWorldPosition(tmpB);
+        updateMeasureLine(tmpA, tmpB, true);
+      } else if (caliperMode && !renderer.xr.isPresenting && currentModel) {
+        // Desktop-Vorschau für Messschieber: zeigt Gesamtbreite des Modells
+        cadPivot.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(currentModel);
+        tmpA.set(box.min.x, box.max.y + 0.015, (box.min.z + box.max.z) * 0.5);
+        tmpB.set(box.max.x, box.max.y + 0.015, (box.min.z + box.max.z) * 0.5);
+        updateMeasureLine(tmpA, tmpB, true);
+      } else if (activeCADSlots.length === 0 && !caliperMode) {
+        hideMeasureLine();
+      }
+    }
+
+    // --- Controller-Bewegung ---
+    const clock = new THREE.Clock();
+    const moveForward = new THREE.Vector3();
+    const moveRight = new THREE.Vector3();
+    const upAxis = new THREE.Vector3(0, 1, 0);
+
+    function handleLocomotion(dt) {
+      if (!renderer.xr.isPresenting) return;
+      const xrCam = renderer.xr.getCamera();
+      for (const slot of slots) {
+        const src = slot.inputSource;
+        if (!src || src.hand || !src.gamepad || src.gamepad.axes.length < 4) continue;
+        const sx = src.gamepad.axes[2];
+        const sy = src.gamepad.axes[3];
+        if (src.handedness === 'left' && (Math.abs(sx) > 0.15 || Math.abs(sy) > 0.15)) {
+          xrCam.getWorldDirection(moveForward);
+          moveForward.y = 0;
+          moveForward.normalize();
+          moveRight.crossVectors(moveForward, upAxis).normalize();
+          cameraRig.position.addScaledVector(moveForward, -sy * 1.4 * dt);
+          cameraRig.position.addScaledVector(moveRight, sx * 1.4 * dt);
+        } else if (src.handedness === 'right') {
+          if (Math.abs(sx) > 0.15) cameraRig.rotation.y -= sx * 1.6 * dt;
+          if (Math.abs(sy) > 0.15) cameraRig.position.y -= sy * 0.9 * dt;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. DESKTOP-SCHNELLSTEUERUNG & MAUS-HOVER (ZUM TESTEN OHNE QUEST)
+    // =========================================================================
+    const btnMode = document.getElementById('btnMode');
+    const btnExplode = document.getElementById('btnExplode');
+    const btnSlice = document.getElementById('btnSlice');
+    const btnCalipers = document.getElementById('btnCalipers');
+    const btnParts = document.getElementById('btnParts');
+    const btnHelp = document.getElementById('btnHelp');
+    const btnAnim = document.getElementById('btnAnim');
+
+    function syncDesktopButtons() {
+      btnMode.textContent = renderMode === 'holo' ? 'Hologramm' : (renderMode === 'solid' ? 'Solid' : 'Drahtgitter');
+      btnMode.classList.toggle('active', renderMode === 'holo');
+      btnExplode.classList.toggle('active', explodeTarget > 0.5);
+      btnSlice.classList.toggle('active', sliceEnabled);
+      btnCalipers.classList.toggle('active', caliperMode);
+      btnParts.classList.toggle('active', showPartsPanel);
+      btnHelp.classList.toggle('active', showHelpPanel);
+      if (btnAnim) {
+        btnAnim.textContent = !hasAnimations ? '▶ Keine Animation (.glb)' : (animPlaying ? '⏸ Animation pausieren' : '▶ Animation starten');
+        btnAnim.classList.toggle('active', animPlaying);
+      }
+      if (typeof syncMobileUI === 'function') syncMobileUI();
+    }
+
+    btnMode.addEventListener('click', () => {
+      renderMode = renderMode === 'holo' ? 'solid' : (renderMode === 'solid' ? 'wire' : 'holo');
+      applyRenderMode();
+      redrawHUD();
+    });
+    btnExplode.addEventListener('click', () => toggleExplode());
+    btnSlice.addEventListener('click', () => setSliceEnabled(!sliceEnabled));
+    btnCalipers.addEventListener('click', () => {
+      caliperMode = !caliperMode;
+      if (!caliperMode) hideMeasureLine();
+      syncDesktopButtons();
+      redrawHUD();
+    });
+    btnParts.addEventListener('click', () => {
+      showPartsPanel = !showPartsPanel;
+      partsGroup.visible = showPartsPanel;
+      syncDesktopButtons();
+      redrawHUD();
+    });
+    btnHelp.addEventListener('click', () => {
+      showHelpPanel = !showHelpPanel;
+      helpGroup.visible = showHelpPanel;
+      syncDesktopButtons();
+      redrawHUD();
+    });
+    btnAnim.addEventListener('click', () => toggleAnimation());
+    document.getElementById('btnDeleteModel').addEventListener('click', () => {
+      deleteCurrentModel();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space') { e.preventDefault(); toggleAnimation(); return; }
+      const k = e.key.toLowerCase();
+      if (k === 'e') toggleExplode();
+      else if (k === 's') setSliceEnabled(!sliceEnabled);
+      else if (k === 'm') {
+        renderMode = renderMode === 'holo' ? 'solid' : (renderMode === 'solid' ? 'wire' : 'holo');
+        applyRenderMode();
+        redrawHUD();
+      } else if (k === 'h') {
+        showHelpPanel = !showHelpPanel;
+        helpGroup.visible = showHelpPanel;
+        syncDesktopButtons();
+        redrawHUD();
+      } else if (k === 'r') resetPosition();
+    });
+
+    const pointerNDC = new THREE.Vector2(-99, -99);
+    const desktopRaycaster = new THREE.Raycaster();
+    window.addEventListener('pointermove', (e) => {
+      pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    // =========================================================================
+    // 9B. HANDY / IPAD APP-MODUS, WEBXR HIT-TEST RAUM-AR, APPLE ARKIT & KAMERA-AR
+    // =========================================================================
+    const switchVRBtn = document.getElementById('switchVR');
+    const switchAppBtn = document.getElementById('switchApp');
+    const mobileAppUi = document.getElementById('mobile-app-ui');
+    const cameraVideoEl = document.getElementById('camera-bg');
+    const mModelNameEl = document.getElementById('mModelName');
+    const mModelDimEl = document.getElementById('mModelDim');
+    const mStatusPillEl = document.getElementById('mStatusPill');
+    const mCenterToastEl = document.getElementById('mCenterToast');
+    const mSliceBarEl = document.getElementById('mSliceBar');
+    const mSliceSliderEl = document.getElementById('mSliceSlider');
+    const mRotateBarEl = document.getElementById('mRotateBar');
+    const mBtnRotate = document.getElementById('mBtnRotate');
+    let rotateBarOpen = false;
+    const mBtnMarkerAR = document.getElementById('mBtnMarkerAR');
+    const mBtnWebXRAR = document.getElementById('mBtnWebXRAR');
+    const mBtnExitWebXR = document.getElementById('mBtnExitWebXR');
+    const mBtnReposition = document.getElementById('mBtnReposition');
+    const mBtnAppleAR = document.getElementById('mBtnAppleAR');
+    const mBtnCameraAR = document.getElementById('mBtnCameraAR');
+    const mBtnMode = document.getElementById('mBtnMode');
+    const mBtnExplode = document.getElementById('mBtnExplode');
+    const mBtnSlice = document.getElementById('mBtnSlice');
+    const mBtnAnim = document.getElementById('mBtnAnim');
+    const mBtnScale = document.getElementById('mBtnScale');
+    const mBtnPadSize = document.getElementById('mBtnPadSize');
+    const mBtnOpenPad = document.getElementById('mBtnOpenPad');
+    const mBtnGyro = document.getElementById('mBtnGyro');
+    const mBtnPartsDrawer = document.getElementById('mBtnPartsDrawer');
+    const mBtnFilesDrawer = document.getElementById('mBtnFilesDrawer');
+    const mBtnReset = document.getElementById('mBtnReset');
+    const mPartsDrawer = document.getElementById('mPartsDrawer');
+    const mFilesDrawer = document.getElementById('mFilesDrawer');
+    const mPartsTitle = document.getElementById('mPartsTitle');
+    const mPartsList = document.getElementById('mPartsList');
+    const mFilesList = document.getElementById('mFilesList');
+
+    // WebXR Handheld AR Hit-Test Reticle (3D-Zielring auf echtem Tisch/Boden)
+    const arReticle = new THREE.Group();
+    arReticle.matrixAutoUpdate = false;
+    arReticle.visible = false;
+    const reticleOuter = new THREE.Mesh(
+      new THREE.RingGeometry(0.065, 0.085, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+    );
+    const reticleInner = new THREE.Mesh(
+      new THREE.CircleGeometry(0.014, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
+    );
+    arReticle.add(reticleOuter);
+    arReticle.add(reticleInner);
+    scene.add(arReticle);
+
+    let hitTestSource = null;
+    let hitTestSourceRequested = false;
+    let handheldPlaced = false;
+    let liveCameraStream = null;
+    let liveCameraActive = false;
+    let gyroActive = false;
+    let gyroBaseQuat = null;
+    let gyroCurrentQuat = new THREE.Quaternion();
+    let mobileToastTimer = null;
+
+    // --- 6DoF ArUco Tisch-Pad Tracking State ---
+    let markerARActive = false;
+    let markerDetector = null;
+    let markerSizeMeters = 0.12; // 12 cm gedrucktes A4-Pad (umschaltbar: 12 / 8 / 16 cm)
+    let markerHasPose = false;
+    let markerLastSeenTime = 0;
+    const markerSmoothCamPos = new THREE.Vector3(0, 0.35, 0.35);
+    const markerSmoothCamQuat = new THREE.Quaternion();
+    const markerDetCanvas = document.createElement('canvas');
+    const markerDetCtx = markerDetCanvas.getContext('2d', { willReadFrequently: true });
+    let markerPosit = null;
+    let markerPositKey = '';
+
+    // Leuchtender 1:1 Kontroll-Rahmen genau auf dem gedruckten Marker-Quadrat
+    const markerGuideFrame = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)),
+      new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.9 })
+    );
+    markerGuideFrame.rotation.x = -Math.PI / 2;
+    markerGuideFrame.position.y = 0.001;
+    markerGuideFrame.scale.set(markerSizeMeters, markerSizeMeters, 1);
+    markerGuideFrame.visible = false;
+    scene.add(markerGuideFrame);
+
+    function ensureMarkerDetector() {
+      if (markerDetector) return true;
+      if (typeof window.AR === 'undefined' || typeof window.POS === 'undefined') return false;
+      if (window.AR.DICTIONARIES && window.AR.DICTIONARIES['ARUCO_4X4_1000']) {
+        window.AR.DICTIONARIES['ARUCO_4X4_1000'].tau = 2;
+      }
+      markerDetector = new window.AR.Detector({ dictionaryName: 'ARUCO_4X4_1000', maxHammingDistance: 2 });
+      return true;
+    }
+
+    const mkRx90 = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+    const mkM2C = new THREE.Matrix4();
+    const mkC2W = new THREE.Matrix4();
+    const mkPos1 = new THREE.Vector3();
+    const mkQuat1 = new THREE.Quaternion();
+    const mkScaleTmp = new THREE.Vector3();
+    const mkPos2 = new THREE.Vector3();
+    const mkQuat2 = new THREE.Quaternion();
+
+    function extractCameraPoseFromPosit(rot, trans, outPos, outQuat) {
+      if (!rot || !trans || trans.length < 3 || !Number.isFinite(trans[2]) || trans[2] <= 0.02) return false;
+      mkM2C.set(
+         rot[0][0],  rot[0][1], -rot[0][2],  trans[0],
+         rot[1][0],  rot[1][1], -rot[1][2],  trans[1],
+        -rot[2][0], -rot[2][1],  rot[2][2], -trans[2],
+         0,          0,          0,          1
+      );
+      mkM2C.multiply(mkRx90);
+      mkC2W.copy(mkM2C).invert();
+      mkC2W.decompose(outPos, outQuat, mkScaleTmp);
+      return Number.isFinite(outPos.x) && Number.isFinite(outPos.y) && Number.isFinite(outPos.z);
+    }
+
+    function processMarkerImageData(imageData, detW, detH) {
+      if (!ensureMarkerDetector()) return false;
+      const fovDeg = camera.fov;
+      const focalPx = (detH / 2) / Math.tan(THREE.MathUtils.degToRad(fovDeg / 2));
+      const pKey = `${markerSizeMeters.toFixed(3)}_${Math.round(focalPx)}`;
+      if (!markerPosit || markerPositKey !== pKey) {
+        markerPosit = new window.POS.Posit(markerSizeMeters, focalPx);
+        markerPositKey = pKey;
+      }
+
+      const markers = markerDetector.detect(imageData);
+      if (!markers || markers.length === 0) return false;
+
+      // Bevorzugt ID 0 (unser Stark-Lab-Pad), sonst den größten erkannten Marker
+      const marker = markers.find((m) => m.id === 0) || markers[0];
+      const corners = marker.corners.map((c) => ({
+        x: c.x - detW / 2,
+        y: detH / 2 - c.y
+      }));
+
+      const pose = markerPosit.pose(corners);
+      if (!pose) return false;
+
+      const ok1 = extractCameraPoseFromPosit(pose.bestRotation, pose.bestTranslation, mkPos1, mkQuat1);
+      const ok2 = extractCameraPoseFromPosit(pose.alternativeRotation, pose.alternativeTranslation, mkPos2, mkQuat2);
+      if (!ok1 && !ok2) return false;
+
+      let chosenPos = mkPos1;
+      let chosenQuat = mkQuat1;
+
+      // Anti-Flip-Filter: Wähle bei ähnlichem Fehler die Pose, die über dem Tisch liegt & zur letzten Frame-Rotation passt
+      if (ok1 && ok2) {
+        const errClose = pose.alternativeError >= 0 && pose.bestError >= 0 && pose.alternativeError < pose.bestError * 2.5 + 1.5;
+        if (mkPos1.y < -0.02 && mkPos2.y > 0.02) {
+          chosenPos = mkPos2; chosenQuat = mkQuat2;
+        } else if (markerHasPose && errClose) {
+          const sim1 = Math.abs(mkQuat1.dot(markerSmoothCamQuat));
+          const sim2 = Math.abs(mkQuat2.dot(markerSmoothCamQuat));
+          if (sim2 > sim1 + 0.02 && mkPos2.y > -0.02) {
+            chosenPos = mkPos2; chosenQuat = mkQuat2;
+          }
+        }
+      } else if (!ok1 && ok2) {
+        chosenPos = mkPos2; chosenQuat = mkQuat2;
+      }
+
+      // Ausreißer-Schutz (> 2.8 m weg ist unrealistisch)
+      if (chosenPos.length() > 3.0) return false;
+
+      if (!markerHasPose) {
+        markerSmoothCamPos.copy(chosenPos);
+        markerSmoothCamQuat.copy(chosenQuat);
+        markerHasPose = true;
+      } else {
+        // Adaptive Glättung: ruhig bei kleinem Zittern, flink beim Herumlaufen
+        const jump = markerSmoothCamPos.distanceTo(chosenPos);
+        const alpha = jump > 0.08 ? 0.55 : 0.32;
+        markerSmoothCamPos.lerp(chosenPos, alpha);
+        markerSmoothCamQuat.slerp(chosenQuat, alpha);
+      }
+
+      markerLastSeenTime = performance.now();
+      return true;
+    }
+
+    function updateMarkerTrackingFrame() {
+      if (!markerARActive || !liveCameraActive) return;
+      const vw = cameraVideoEl.videoWidth;
+      const vh = cameraVideoEl.videoHeight;
+      if (!vw || !vh) return;
+
+      // Exakten sichtbaren object-fit: cover Ausschnitt ins Detection-Canvas zeichnen
+      const viewAspect = window.innerWidth / Math.max(1, window.innerHeight);
+      const vidAspect = vw / vh;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (vidAspect > viewAspect) {
+        sw = vh * viewAspect;
+        sx = (vw - sw) * 0.5;
+      } else {
+        sh = vw / viewAspect;
+        sy = (vh - sh) * 0.5;
+      }
+
+      const targetW = 480;
+      const targetH = Math.max(240, Math.round(targetW / viewAspect));
+      if (markerDetCanvas.width !== targetW || markerDetCanvas.height !== targetH) {
+        markerDetCanvas.width = targetW;
+        markerDetCanvas.height = targetH;
+      }
+
+      markerDetCtx.drawImage(cameraVideoEl, sx, sy, sw, sh, 0, 0, targetW, targetH);
+      const imgData = markerDetCtx.getImageData(0, 0, targetW, targetH);
+      const found = processMarkerImageData(imgData, targetW, targetH);
+
+      const ageMs = performance.now() - markerLastSeenTime;
+      const visibleNow = markerHasPose && (found || ageMs < 700);
+
+      if (cadPivot) cadPivot.visible = visibleNow;
+      tableGroup.visible = visibleNow;
+      markerGuideFrame.visible = visibleNow;
+      markerGuideFrame.material.color.setHex(found ? 0x22c55e : 0xfacc15);
+
+      if (visibleNow) {
+        camera.position.copy(markerSmoothCamPos);
+        camera.quaternion.copy(markerSmoothCamQuat);
+        camera.updateMatrixWorld(true);
+        mStatusPillEl.textContent = found ? '📍 Auf Tisch-Pad fixiert (360°)' : '⏳ Pad kurz verdeckt…';
+        mStatusPillEl.classList.add('placed');
+      } else {
+        mStatusPillEl.textContent = '🎯 Richte Kamera auf Tisch-Pad…';
+        mStatusPillEl.classList.remove('placed');
+      }
+    }
+
+    // Hilfsfunktion für automatische Tests
+    window.__testMarkerCanvas = (srcCanvas) => {
+      const ctx = srcCanvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+      const ok = processMarkerImageData(imgData, srcCanvas.width, srcCanvas.height);
+      return {
+        detected: ok,
+        camPos: markerSmoothCamPos.toArray().map((n) => Number(n.toFixed(4))),
+        camQuat: markerSmoothCamQuat.toArray().map((n) => Number(n.toFixed(4)))
+      };
+    };
+
+    function showMobileToast(text, durationMs = 2600) {
+      if (!mCenterToastEl) return;
+      mCenterToastEl.textContent = text;
+      mCenterToastEl.classList.add('show');
+      if (mobileToastTimer) clearTimeout(mobileToastTimer);
+      if (durationMs > 0) {
+        mobileToastTimer = setTimeout(() => {
+          mCenterToastEl.classList.remove('show');
+        }, durationMs);
+      }
+    }
+
+    function hideMobileToast() {
+      if (mobileToastTimer) clearTimeout(mobileToastTimer);
+      if (mCenterToastEl) mCenterToastEl.classList.remove('show');
+    }
+
+    function setAppMode(mode) {
+      appMode = mode;
+      const isApp = mode === 'mobile';
+      document.body.classList.toggle('app-mode', isApp);
+      switchVRBtn.classList.toggle('active', !isApp);
+      switchAppBtn.classList.toggle('active', isApp);
+
+      if (isApp) {
+        // Im Handy/iPad App-Modus schwebende 3D-VR-Panels ausblenden
+        hudGroup.visible = false;
+        partsGroup.visible = false;
+        helpGroup.visible = false;
+        if (!renderer.xr.isPresenting) {
+          camera.position.set(0.24, 1.24, 0.56);
+          controls.target.set(0, 0.98, -0.55);
+          controls.update();
+        }
+      } else {
+        stopLiveCamera();
+        mPartsDrawer.classList.remove('open');
+        mFilesDrawer.classList.remove('open');
+        hudGroup.visible = true;
+        partsGroup.visible = showPartsPanel;
+        helpGroup.visible = showHelpPanel;
+        tableGroup.visible = true;
+        tableVisualGroup.visible = showTable;
+        if (cadPivot) cadPivot.visible = true;
+        if (!renderer.xr.isPresenting) {
+          camera.position.set(0.32, 1.38, 0.88);
+          controls.target.set(0, 0.98, -0.55);
+          controls.update();
+        }
+      }
+      syncMobileUI();
+    }
+
+    switchVRBtn.addEventListener('click', () => setAppMode('vr'));
+    switchAppBtn.addEventListener('click', () => setAppMode('mobile'));
+
+    function syncMobileUI() {
+      if (!mModelNameEl) return;
+      mModelNameEl.textContent = currentLabel || 'CAD-Modell';
+      mModelDimEl.textContent = `Maße: ${currentDimText}`;
+
+      if (isHandheldARSession) {
+        mStatusPillEl.textContent = handheldPlaced ? '📍 Im Raum fixiert (360°)' : '🎯 Tisch / Boden scannen…';
+        mStatusPillEl.classList.toggle('placed', handheldPlaced);
+      } else if (markerARActive) {
+        mStatusPillEl.textContent = markerHasPose ? '📍 Auf Tisch-Pad fixiert (360°)' : '🎯 Richte Kamera auf Tisch-Pad…';
+        mStatusPillEl.classList.toggle('placed', markerHasPose);
+      } else if (liveCameraActive) {
+        mStatusPillEl.textContent = gyroActive ? '📷 Kamera + 🧭 Gyro' : '📷 Freie Kamera';
+        mStatusPillEl.classList.add('placed');
+      } else {
+        mStatusPillEl.textContent = '📱 App-Vorschau';
+        mStatusPillEl.classList.remove('placed');
+      }
+
+      // Primäre AR-Buttons passend zum Gerät & Zustand anzeigen
+      const isAndroid = /Android/i.test(navigator.userAgent) && !isQuestBrowser;
+      const canHandheldXR = (webxrARSupported || isAndroid) && !isQuestBrowser;
+      mBtnMarkerAR.style.display = !isHandheldARSession ? '' : 'none';
+      mBtnMarkerAR.classList.toggle('active', markerARActive);
+      mBtnMarkerAR.textContent = markerARActive ? '✕ Tisch-Pad AR beenden' : '🎯 Tisch-Pad AR (360°)';
+      mBtnWebXRAR.style.display = (!isHandheldARSession && !markerARActive && canHandheldXR) ? '' : 'none';
+      mBtnWebXRAR.textContent = webxrARSupported ? '🌐 Raum-AR (ohne Pad)' : '🌐 Raum-AR (ARCore)';
+      mBtnExitWebXR.style.display = isHandheldARSession ? '' : 'none';
+      mBtnReposition.style.display = (isHandheldARSession && handheldPlaced) ? '' : 'none';
+      mBtnAppleAR.style.display = (!isHandheldARSession && !markerARActive && isAppleMobile) ? '' : 'none';
+      mBtnCameraAR.style.display = (!isHandheldARSession && !markerARActive) ? '' : 'none';
+      mBtnCameraAR.classList.toggle('active', liveCameraActive && !markerARActive);
+      mBtnCameraAR.textContent = (liveCameraActive && !markerARActive) ? '📷 Kamera: AN' : '📷 Kamera';
+
+      // Tool-Buttons synchronisieren
+      mBtnMode.textContent = renderMode === 'holo' ? 'Hologramm' : (renderMode === 'solid' ? 'Solid' : 'Drahtgitter');
+      mBtnMode.classList.toggle('active', renderMode === 'holo');
+      mBtnExplode.classList.toggle('active', explodeTarget > 0.5);
+      mBtnSlice.classList.toggle('active', sliceEnabled);
+      mSliceBarEl.classList.toggle('show', sliceEnabled);
+      if (mBtnRotate) mBtnRotate.classList.toggle('active', rotateBarOpen);
+      if (mRotateBarEl) mRotateBarEl.classList.toggle('show', rotateBarOpen);
+      mBtnAnim.style.display = hasAnimations ? '' : 'none';
+      mBtnAnim.textContent = animPlaying ? '⏸ Pause' : '▶ Anim';
+      mBtnAnim.classList.toggle('active', animPlaying);
+      mBtnScale.textContent = useMMScale ? '1:1 mm' : 'Auto';
+      mBtnScale.classList.toggle('active', useMMScale);
+      mBtnPadSize.style.display = markerARActive ? '' : 'none';
+      mBtnPadSize.textContent = `Pad: ${Math.round(markerSizeMeters * 100)} cm`;
+      if (mBtnOpenPad) mBtnOpenPad.style.display = isHandheldARSession ? 'none' : '';
+      mBtnGyro.style.display = (liveCameraActive && !markerARActive) ? '' : 'none';
+      mBtnGyro.classList.toggle('active', gyroActive);
+    }
+
+    function renderMobilePartsList() {
+      if (!mPartsList) return;
+      mPartsTitle.textContent = `Bauteile (${modelParts.length})`;
+      mPartsList.innerHTML = '';
+      if (modelParts.length === 0) {
+        mPartsList.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:8px;">Keine Bauteile geladen.</div>';
+        return;
+      }
+      modelParts.forEach((part) => {
+        const row = document.createElement('div');
+        row.className = 'm-row' + (selectedPartMesh === part.mesh ? ' selected' : '');
+
+        const visBtn = document.createElement('button');
+        visBtn.className = 'm-mini-btn' + (part.visible ? ' on' : '');
+        visBtn.textContent = part.visible ? 'AN' : 'AUS';
+        visBtn.addEventListener('click', () => {
+          part.visible = !part.visible;
+          part.mesh.visible = part.visible;
+          redrawPartsHUD();
+          renderMobilePartsList();
+        });
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'm-row-name';
+        nameEl.textContent = part.name;
+        nameEl.addEventListener('click', () => {
+          selectPart(part.mesh);
+          renderMobilePartsList();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'm-mini-btn del';
+        delBtn.textContent = 'DEL';
+        delBtn.addEventListener('click', () => {
+          deleteSinglePart(part);
+          renderMobilePartsList();
+        });
+
+        row.appendChild(visBtn);
+        row.appendChild(nameEl);
+        row.appendChild(delBtn);
+        mPartsList.appendChild(row);
+      });
+    }
+
+    function renderMobileFilesList() {
+      if (!mFilesList) return;
+      mFilesList.innerHTML = '';
+      const allItems = getCombinedModels();
+      allItems.forEach((item) => {
+        const isSel = (item.isDemo && currentLabel === 'Stark Core-Baugruppe') || (!item.isDemo && currentLabel === item.name);
+        const row = document.createElement('div');
+        row.className = 'm-row' + (isSel ? ' selected' : '');
+        const badge = item.isLocal ? '💾 ' : (item.isServer ? '📡 ' : '★ ');
+        const sizeTxt = item.size ? ` (${(item.size / 1024 / 1024).toFixed(1)} MB)` : '';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'm-row-name';
+        nameEl.textContent = badge + item.name + sizeTxt;
+        nameEl.addEventListener('click', () => {
+          if (item.isDemo) setModel(createDemoAssembly(), 'Stark Core-Baugruppe', false);
+          else if (item.isLocal) loadModelFromLocalDB(item.name);
+          else loadModelFromUrl(item.href, item.name);
+          mFilesDrawer.classList.remove('open');
+        });
+        row.appendChild(nameEl);
+        if (item.isLocal) {
+          const delBtn = document.createElement('button');
+          delBtn.className = 'm-mini-btn del';
+          delBtn.textContent = 'DEL';
+          delBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await deleteModelFromLocalDB(item.name);
+            showGestureFeedback(`🗑 "${item.name}" vom Gerät entfernt`, 1600);
+          });
+          row.appendChild(delBtn);
+        }
+        mFilesList.appendChild(row);
+      });
+    }
+
+    // --- Schnitt-Slider für Handy & iPad ---
+    mSliceSliderEl.addEventListener('input', () => {
+      if (!sliceEnabled || !currentModel) return;
+      cadPivot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const radius = Math.max(size.x, size.y, size.z, 0.1) * 0.6;
+      const t = parseFloat(mSliceSliderEl.value) / 100; // -1..+1
+      const camDir = new THREE.Vector3();
+      const activeCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+      activeCam.getWorldDirection(camDir);
+      camDir.y = 0;
+      if (camDir.lengthSq() < 0.001) camDir.set(0, 0, -1);
+      camDir.normalize();
+      sliceGroup.position.copy(center).addScaledVector(camDir, t * radius);
+      sliceGroup.lookAt(sliceGroup.position.clone().sub(camDir));
+      updateClippingPlaneFromHandle();
+    });
+
+    // --- A) ANDROID WEBXR HANDHELD-AR (ECHTE 6DoF RAUM-VERANKERUNG + 360° DRUMHERUMLAUFEN) ---
+    async function startHandheldWebXRAR() {
+      if (currentSession) {
+        await currentSession.end();
+        return;
+      }
+      stopLiveCamera();
+      try {
+        const sessionInit = {
+          requiredFeatures: ['hit-test'],
+          optionalFeatures: ['dom-overlay', 'local-floor'],
+          domOverlay: { root: mobileAppUi }
+        };
+        const session = await navigator.xr.requestSession('immersive-ar', sessionInit);
+        currentSession = session;
+        isHandheldARSession = true;
+        handheldPlaced = false;
+        hitTestSource = null;
+        hitTestSourceRequested = false;
+
+        renderer.xr.setReferenceSpaceType('local');
+        await renderer.xr.setSession(session);
+
+        document.body.classList.add('xr-handheld-active');
+        hudGroup.visible = false;
+        partsGroup.visible = false;
+        helpGroup.visible = false;
+        tableGroup.visible = false;
+        if (cadPivot) cadPivot.visible = false;
+        arReticle.visible = false;
+
+        showMobileToast('Schwenke langsam über Tisch oder Boden – dann tippen zum Platzieren', 0);
+
+        session.addEventListener('select', () => {
+          if (!isHandheldARSession || handheldPlaced || !arReticle.visible || !currentModel) return;
+          const pos = new THREE.Vector3();
+          const quat = new THREE.Quaternion();
+          const scl = new THREE.Vector3();
+          arReticle.matrix.decompose(pos, quat, scl);
+
+          // Tisch-Schattenebene & Modell exakt weltfest an dieser realen Stelle verankern!
+          tableY = pos.y;
+          tableGroup.position.copy(pos);
+          tableGroup.rotation.set(0, 0, 0);
+          tableGroup.visible = true;
+          tableVisualGroup.visible = false; // Reiner Schatten auf dem echten Tisch/Boden!
+
+          cadPivot.position.copy(pos);
+          // Zur Kamera drehen (nur horizontal um Y)
+          const xrCam = renderer.xr.getCamera();
+          const camP = new THREE.Vector3();
+          xrCam.getWorldPosition(camP);
+          const yaw = Math.atan2(camP.x - pos.x, camP.z - pos.z);
+          cadPivot.rotation.set(0, yaw, 0);
+          cadPivot.visible = true;
+          snapImmediateToTable();
+
+          handheldPlaced = true;
+          arReticle.visible = false;
+          showMobileToast('📍 Im Raum fixiert! Du kannst jetzt 360° drumherumlaufen.', 3200);
+          syncMobileUI();
+        });
+
+        session.addEventListener('end', () => {
+          currentSession = null;
+          isHandheldARSession = false;
+          handheldPlaced = false;
+          hitTestSource = null;
+          hitTestSourceRequested = false;
+          arReticle.visible = false;
+          document.body.classList.remove('xr-handheld-active');
+          hideMobileToast();
+          tableGroup.visible = true;
+          tableVisualGroup.visible = showTable;
+          tableY = 0.92;
+          tableGroup.position.set(0, tableY, -0.55);
+          tableGroup.rotation.set(0, 0, 0);
+          if (cadPivot) {
+            cadPivot.visible = true;
+            placeModelOnTable();
+          }
+          syncMobileUI();
+        });
+
+        syncMobileUI();
+      } catch (err) {
+        console.error('Handheld WebXR AR Fehler:', err);
+        const msg = !('xr' in navigator)
+          ? `Bitte in Google Chrome über HTTPS öffnen (${window.location.origin}) – oder 🎯 Tisch-Pad AR nutzen!`
+          : 'ARCore Raum-AR nicht aktiv (Google Play-Dienste für AR prüfen) – nutze solange 🎯 Tisch-Pad AR (360°)!';
+        showMobileToast(msg, 4500);
+      }
+    }
+
+    // Touch-Buttons im WebXR DOM-Overlay dürfen kein ungewolltes 'select' in 3D auslösen!
+    mobileAppUi.addEventListener('beforexrselect', (e) => {
+      if (e.target && e.target !== mobileAppUi) {
+        e.preventDefault();
+      }
+    });
+
+    // Touch-Drehen (1 Finger) & Pinch-Zoom (2 Finger) während Handheld WebXR-AR ODER Tisch-Pad-AR!
+    let xrTouchMode = null;
+    let xrTouchLastX = 0;
+    let xrPinchStartDist = 0;
+    let xrPinchStartScale = 1;
+
+    function isPadTouchActive() {
+      return (isHandheldARSession && handheldPlaced) || (markerARActive && markerHasPose);
+    }
+
+    window.addEventListener('touchstart', (e) => {
+      if (!isPadTouchActive()) return;
+      if (e.target && e.target !== renderer.domElement && e.target !== mobileAppUi) return;
+      if (e.touches.length === 1) {
+        xrTouchMode = 'rotate';
+        xrTouchLastX = e.touches[0].clientX;
+      } else if (e.touches.length === 2) {
+        xrTouchMode = 'pinch';
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        xrPinchStartDist = Math.max(Math.hypot(dx, dy), 10);
+        xrPinchStartScale = cadPivot.scale.x;
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (!isPadTouchActive() || !xrTouchMode) return;
+      if (xrTouchMode === 'rotate' && e.touches.length === 1) {
+        const dx = e.touches[0].clientX - xrTouchLastX;
+        xrTouchLastX = e.touches[0].clientX;
+        cadPivot.rotation.y += dx * 0.012;
+      } else if (xrTouchMode === 'pinch' && e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const factor = dist / xrPinchStartDist;
+        const minS = baseModelScale * 0.12;
+        const maxS = baseModelScale * 8.0;
+        cadPivot.scale.setScalar(THREE.MathUtils.clamp(xrPinchStartScale * factor, minS, maxS));
+        snapImmediateToTable();
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', () => { xrTouchMode = null; }, { passive: true });
+
+    mBtnWebXRAR.addEventListener('click', () => startHandheldWebXRAR());
+    mBtnExitWebXR.addEventListener('click', async () => {
+      if (currentSession) await currentSession.end();
+    });
+    mBtnReposition.addEventListener('click', () => {
+      if (!isHandheldARSession) return;
+      handheldPlaced = false;
+      tableGroup.visible = false;
+      if (cadPivot) cadPivot.visible = false;
+      showMobileToast('Zielring auf neue Fläche richten & tippen', 0);
+      syncMobileUI();
+    });
+
+    // --- B) APPLE ARKIT 1:1 RAUM-AR (IPHONE & IPAD VIA USDZ QUICK LOOK) ---
+    async function launchAppleARKit() {
+      if (!currentModel) {
+        showMobileToast('Kein Modell geladen!', 2000);
+        return;
+      }
+      showMobileToast('🍎 Bereite 1:1 ARKit-Modell vor…', 0);
+      try {
+        // Klon im aktuellen Zustand (sichtbare Teile, Explode-Position, echte 1:1-Größe in Metern)
+        cadPivot.updateMatrixWorld(true);
+        const exportRoot = new THREE.Group();
+        const scaleVec = cadPivot.scale.clone();
+
+        const holoExportMat = new THREE.MeshStandardMaterial({
+          color: 0x00d4ff,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.35,
+          roughness: 0.25,
+          metalness: 0.2,
+          transparent: true,
+          opacity: 0.72
+        });
+
+        currentModel.traverse((child) => {
+          if (!child.isMesh || !child.visible) return;
+          const geom = child.geometry.clone();
+          // Lokale Matrix relativ zu cadPivot anwenden (inkl. Explode + Scale!)
+          const relMat = new THREE.Matrix4()
+            .copy(cadPivot.matrixWorld).invert()
+            .multiply(child.matrixWorld);
+          const scaleMat = new THREE.Matrix4().makeScale(scaleVec.x, scaleVec.y, scaleVec.z);
+          geom.applyMatrix4(relMat);
+          geom.applyMatrix4(scaleMat);
+
+          let mat;
+          if (renderMode === 'holo') {
+            mat = holoExportMat;
+          } else {
+            const orig = Array.isArray(child.userData.origMaterial)
+              ? child.userData.origMaterial[0]
+              : child.userData.origMaterial;
+            mat = orig && orig.isMeshStandardMaterial
+              ? orig.clone()
+              : new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.38, metalness: 0.4 });
+          }
+          const m = new THREE.Mesh(geom, mat);
+          m.name = child.userData.partName || child.name || 'Part';
+          exportRoot.add(m);
+        });
+
+        // Modell so zentrieren, dass Unterkante exakt bei Y = 0 auf dem echten Tisch steht
+        const eBox = new THREE.Box3().setFromObject(exportRoot);
+        const eCenter = eBox.getCenter(new THREE.Vector3());
+        exportRoot.position.set(-eCenter.x, -eBox.min.y, -eCenter.z);
+
+        const exporter = new USDZExporter();
+        const usdzBytes = await exporter.parseAsync(exportRoot);
+        const cleanFileName = (currentLabel || 'stark-lab').replace(/[^a-zA-Z0-9._-]/g, '_') + '.usdz';
+
+        let arUrl = null;
+        try {
+          const uploadRes = await fetch('/api/usdz?name=' + encodeURIComponent(cleanFileName), {
+            method: 'POST',
+            body: usdzBytes
+          });
+          if (uploadRes.ok) {
+            const d = await uploadRes.json();
+            if (d.url) arUrl = d.url;
+          }
+        } catch (e) { /* Offline-Fallback über Blob */ }
+
+        if (!arUrl) {
+          const blob = new Blob([usdzBytes], { type: 'model/vnd.usdz+zip' });
+          arUrl = URL.createObjectURL(blob);
+        }
+
+        // Apple Quick Look benötigt ein <a rel="ar"> mit einem <img>-Kind!
+        const a = document.createElement('a');
+        a.setAttribute('rel', 'ar');
+        a.setAttribute('href', arUrl);
+        a.setAttribute('download', cleanFileName);
+        const img = document.createElement('img');
+        img.src = 'icon.svg';
+        img.style.display = 'none';
+        a.appendChild(img);
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 1500);
+
+        showMobileToast(isAppleMobile
+          ? '🍎 ARKit Quick Look geöffnet!'
+          : '🍎 USDZ-Datei erstellt (auf iPhone/iPad öffnet sie direkt im Raum-AR!)', 3200);
+      } catch (err) {
+        console.error('USDZ Export Fehler:', err);
+        showMobileToast('ARKit-Export fehlgeschlagen: ' + (err.message || err), 3500);
+      }
+    }
+
+    mBtnAppleAR.addEventListener('click', () => launchAppleARKit());
+
+    // --- C) TISCH-PAD 6DoF AR (STARK-LAB-MARKER) & LIVE-KAMERA-AR ---
+    async function toggleMarkerAR() {
+      if (markerARActive) {
+        stopLiveCamera();
+        return;
+      }
+      if (!ensureMarkerDetector()) {
+        showMobileToast('ArUco-Tracker konnte nicht geladen werden!', 3000);
+        return;
+      }
+      const camOk = await startLiveCameraStream();
+      if (!camOk) return;
+
+      markerARActive = true;
+      markerHasPose = false;
+      markerLastSeenTime = 0;
+      controls.enabled = false;
+      stopGyro();
+
+      // Tisch & Modell exakt auf Ursprung (0,0,0) = Mitte des gedruckten Tisch-Pads setzen!
+      tableY = 0;
+      tableGroup.position.set(0, 0, 0);
+      tableGroup.rotation.set(0, 0, 0);
+      tableVisualGroup.visible = false; // Reiner Schatten auf dem Papier/Tisch
+      tableGroup.visible = false;
+      if (cadPivot) {
+        placeModelOnTable();
+        cadPivot.visible = false;
+      }
+      markerGuideFrame.scale.set(markerSizeMeters, markerSizeMeters, 1);
+      markerGuideFrame.visible = false;
+
+      // Passenden Smartphone-Weitwinkel-FOV setzen (z.B. Galaxy S24+: Hochformat ~68°, Querformat ~46°)
+      camera.fov = window.innerHeight > window.innerWidth ? 68 : 46;
+      camera.updateProjectionMatrix();
+
+      showMobileToast('🎯 Richte deine Kamera auf das Stark-Lab Tisch-Pad (📄 Button zum Öffnen/Drucken)', 4200);
+      syncMobileUI();
+    }
+
+    async function startLiveCameraStream() {
+      if (liveCameraActive && liveCameraStream) return true;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showMobileToast(`Kamera braucht HTTPS (${window.location.origin}) oder localhost!`, 3500);
+        return false;
+      }
+      try {
+        liveCameraStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        cameraVideoEl.srcObject = liveCameraStream;
+        await cameraVideoEl.play();
+        liveCameraActive = true;
+        document.body.classList.add('camera-active');
+        return true;
+      } catch (err) {
+        console.error('Kamera Fehler:', err);
+        showMobileToast('Kamerazugriff verweigert oder keine Kamera gefunden.', 3200);
+        return false;
+      }
+    }
+
+    async function toggleLiveCamera() {
+      if (liveCameraActive && !markerARActive) {
+        stopLiveCamera();
+        return;
+      }
+      markerARActive = false;
+      markerGuideFrame.visible = false;
+      controls.enabled = true;
+      const camOk = await startLiveCameraStream();
+      if (!camOk) return;
+      tableVisualGroup.visible = false;
+      if (cadPivot) cadPivot.visible = true;
+      showMobileToast('📷 Freie Kamera aktiv – für echtes 360°-Stehenbleiben nutze „🎯 Tisch-Pad AR“!', 3200);
+      syncMobileUI();
+    }
+
+    function stopLiveCamera() {
+      if (liveCameraStream) {
+        liveCameraStream.getTracks().forEach((t) => t.stop());
+        liveCameraStream = null;
+      }
+      cameraVideoEl.srcObject = null;
+      const wasMarker = markerARActive;
+      liveCameraActive = false;
+      markerARActive = false;
+      markerHasPose = false;
+      markerGuideFrame.visible = false;
+      controls.enabled = true;
+      stopGyro();
+      document.body.classList.remove('camera-active');
+      tableY = 0.92;
+      tableGroup.position.set(0, tableY, -0.55);
+      tableGroup.rotation.set(0, 0, 0);
+      tableGroup.visible = true;
+      tableVisualGroup.visible = showTable;
+      if (cadPivot) {
+        cadPivot.visible = true;
+        placeModelOnTable();
+      }
+      if (wasMarker) {
+        camera.fov = 60;
+        camera.updateProjectionMatrix();
+        camera.position.set(0.24, 1.24, 0.56);
+        controls.target.set(0, 0.98, -0.55);
+        controls.update();
+      }
+      syncMobileUI();
+    }
+
+    const gyroEuler = new THREE.Euler();
+    const gyroQ0 = new THREE.Quaternion();
+    const gyroQ1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -90° um X
+    const gyroZAxis = new THREE.Vector3(0, 0, 1);
+
+    function onDeviceOrientation(e) {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;
+      const alpha = THREE.MathUtils.degToRad(e.alpha);
+      const beta = THREE.MathUtils.degToRad(e.beta);
+      const gamma = THREE.MathUtils.degToRad(e.gamma);
+      const orient = THREE.MathUtils.degToRad(window.orientation || 0);
+      gyroEuler.set(beta, alpha, -gamma, 'YXZ');
+      gyroCurrentQuat.setFromEuler(gyroEuler);
+      gyroCurrentQuat.multiply(gyroQ1);
+      gyroCurrentQuat.multiply(gyroQ0.setFromAxisAngle(gyroZAxis, -orient));
+      if (!gyroBaseQuat) gyroBaseQuat = gyroCurrentQuat.clone().invert();
+    }
+
+    async function toggleGyro() {
+      if (gyroActive) {
+        stopGyro();
+        return;
+      }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm !== 'granted') {
+            showMobileToast('Bewegungssensor wurde nicht freigegeben.', 2500);
+            return;
+          }
+        } catch (err) {
+          showMobileToast('Sensor-Freigabe fehlgeschlagen.', 2500);
+          return;
+        }
+      }
+      gyroBaseQuat = null;
+      gyroActive = true;
+      window.addEventListener('deviceorientation', onDeviceOrientation);
+      showMobileToast('🧭 Gyroskop aktiv – bewege Handy/iPad zum Umschauen!', 2500);
+      syncMobileUI();
+    }
+
+    function stopGyro() {
+      gyroActive = false;
+      gyroBaseQuat = null;
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
+      syncMobileUI();
+    }
+
+    mBtnMarkerAR.addEventListener('click', () => toggleMarkerAR());
+    mBtnCameraAR.addEventListener('click', () => toggleLiveCamera());
+    mBtnGyro.addEventListener('click', () => toggleGyro());
+    mBtnOpenPad.addEventListener('click', () => window.open('marker.html', '_blank'));
+    mBtnPadSize.addEventListener('click', () => {
+      const sizes = [0.12, 0.08, 0.16];
+      const idx = sizes.findIndex((s) => Math.abs(s - markerSizeMeters) < 0.005);
+      markerSizeMeters = sizes[(idx + 1) % sizes.length];
+      markerGuideFrame.scale.set(markerSizeMeters, markerSizeMeters, 1);
+      markerPosit = null;
+      showMobileToast(`Pad-Größe: ${Math.round(markerSizeMeters * 100)} cm (für 1:1 Maßstab)`, 2000);
+      syncMobileUI();
+    });
+
+    // Mobile Tool-Leiste & Drawer-Events
+    mBtnMode.addEventListener('click', () => {
+      renderMode = renderMode === 'holo' ? 'solid' : (renderMode === 'solid' ? 'wire' : 'holo');
+      applyRenderMode();
+      redrawHUD();
+      syncMobileUI();
+    });
+    mBtnExplode.addEventListener('click', () => { toggleExplode(); syncMobileUI(); });
+    mBtnRotate.addEventListener('click', () => {
+      rotateBarOpen = !rotateBarOpen;
+      syncMobileUI();
+    });
+    document.getElementById('mRotX90').addEventListener('click', () => rotateModel90('x'));
+    document.getElementById('mRotY90').addEventListener('click', () => rotateModel90('y'));
+    document.getElementById('mRotZ90').addEventListener('click', () => rotateModel90('z'));
+    document.getElementById('mRotReset').addEventListener('click', () => resetModelOrientation());
+    mBtnSlice.addEventListener('click', () => {
+      setSliceEnabled(!sliceEnabled);
+      mSliceSliderEl.value = '0';
+      syncMobileUI();
+    });
+    mBtnAnim.addEventListener('click', () => { toggleAnimation(); syncMobileUI(); });
+    mBtnScale.addEventListener('click', () => {
+      useMMScale = !useMMScale;
+      applyScaleMode(currentLabel !== 'Stark Core-Baugruppe');
+      snapImmediateToTable();
+      syncMobileUI();
+    });
+    mBtnReset.addEventListener('click', () => {
+      resetPosition();
+      if (gyroActive) gyroBaseQuat = null;
+      if (!renderer.xr.isPresenting && appMode === 'mobile') {
+        camera.position.set(0.24, 1.24, 0.56);
+        controls.target.set(0, 0.98, -0.55);
+        controls.update();
+      }
+    });
+    mBtnPartsDrawer.addEventListener('click', () => {
+      mFilesDrawer.classList.remove('open');
+      renderMobilePartsList();
+      mPartsDrawer.classList.toggle('open');
+    });
+    mBtnFilesDrawer.addEventListener('click', () => {
+      mPartsDrawer.classList.remove('open');
+      renderMobileFilesList();
+      mFilesDrawer.classList.toggle('open');
+    });
+    document.getElementById('mCloseParts').addEventListener('click', () => mPartsDrawer.classList.remove('open'));
+    document.getElementById('mCloseFiles').addEventListener('click', () => mFilesDrawer.classList.remove('open'));
+    document.getElementById('mBtnShowAllParts').addEventListener('click', () => {
+      modelParts.forEach((p) => { p.visible = true; p.mesh.visible = true; });
+      redrawPartsHUD();
+      renderMobilePartsList();
+    });
+    document.getElementById('mFileInput').addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      if (f) {
+        handleLocalFileAndSync(f);
+        mFilesDrawer.classList.remove('open');
+      }
+    });
+    document.getElementById('mBtnDeleteModel').addEventListener('click', () => {
+      deleteCurrentModel();
+      renderMobileFilesList();
+      mFilesDrawer.classList.remove('open');
+    });
+
+    // PWA Installation & Offline Service Worker (App läuft eigenständig ohne PC!)
+    let deferredInstallPrompt = null;
+    const mBtnInstallApp = document.getElementById('mBtnInstallApp');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (mBtnInstallApp) mBtnInstallApp.style.display = '';
+    });
+    if (mBtnInstallApp) {
+      mBtnInstallApp.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice.catch(() => {});
+        deferredInstallPrompt = null;
+        mBtnInstallApp.style.display = 'none';
+      });
+    }
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // Initiales Modell, Server-Scan & automatischer Start im passenden Modus (Handy/iPad -> App-Modus, PC/Quest -> VR-Modus)
+    setModel(createDemoAssembly(), 'Stark Core-Baugruppe', false);
+    scanServerFiles();
+    syncDesktopButtons();
+    if (isMobileOrTablet) {
+      setAppMode('mobile');
+    } else {
+      syncMobileUI();
+    }
+
+    // =========================================================================
+    // 10. RENDER LOOP
+    // =========================================================================
+    renderer.setAnimationLoop((time, frame) => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      holoMaterial.uniforms.uTime.value += dt;
+
+      if (calibrateFramesLeft > 0 && renderer.xr.isPresenting && !isHandheldARSession && frame) {
+        calibrateFramesLeft--;
+        if (calibrateFramesLeft === 0) {
+          if (!calibrateWorkspaceFromFrame(frame)) {
+            calibrateFramesLeft = 2;
+          }
+        }
+      }
+
+      // Android WebXR Handheld-AR Hit-Test (Flächenerkennung für weltfestes Platzieren!)
+      if (isHandheldARSession && renderer.xr.isPresenting && frame) {
+        const session = renderer.xr.getSession();
+        if (!hitTestSourceRequested && session) {
+          hitTestSourceRequested = true;
+          session.requestReferenceSpace('viewer').then((viewerSpace) => {
+            return session.requestHitTestSource({ space: viewerSpace });
+          }).then((source) => {
+            hitTestSource = source;
+          }).catch(() => {});
+        }
+        if (hitTestSource && !handheldPlaced) {
+          const refSpace = renderer.xr.getReferenceSpace();
+          const hitResults = frame.getHitTestResults(hitTestSource);
+          if (hitResults.length > 0 && refSpace) {
+            const pose = hitResults[0].getPose(refSpace);
+            if (pose) {
+              arReticle.visible = true;
+              arReticle.matrix.fromArray(pose.transform.matrix);
+              mStatusPillEl.textContent = '🎯 Fläche erkannt – tippen!';
+              hideMobileToast();
+            }
+          } else {
+            arReticle.visible = false;
+          }
+        } else if (handheldPlaced) {
+          arReticle.visible = false;
+        }
+      }
+
+      // Eingebaute .glb / .gltf Animation abspielen (z.B. laufender Druckluftmotor!)
+      if (animMixer && animPlaying) {
+        animMixer.update(dt);
+      }
+
+      // Sanfte Explode-Animation (lässt bereits manuell gelöste Teile unberührt, außer Explode wird geschlossen)
+      if (currentModel && Math.abs(explodeFactor - explodeTarget) > 0.001) {
+        explodeFactor += (explodeTarget - explodeFactor) * Math.min(1, dt * 8.5);
+        for (const p of modelParts) {
+          const isBeingGrabbed = activeCADSlots.some((s) => s.grabbedTarget === p.mesh);
+          if (!isBeingGrabbed && !p.mesh.userData.detached && p.mesh.userData.origLocalPos) {
+            p.mesh.position.copy(p.mesh.userData.origLocalPos).addScaledVector(p.explodeVec, explodeFactor);
+          }
+        }
+      }
+
+      // Clipping-Plane updaten (inkl. leichtem Desktop-Demo-Sweep wenn nicht gegriffen)
+      if (sliceEnabled) {
+        const sliceSlot = slots.find((s) => s.isGrabbingSlice);
+        if (sliceSlot) {
+          const curHandPos = getSlotGrabOrigin(sliceSlot);
+          const curHandQuat = getSlotGrabQuat(sliceSlot);
+          tmpA.subVectors(curHandPos, sliceSlot.sliceStartHandPos).add(sliceSlot.sliceStartObjPos);
+          deltaQuat.multiplyQuaternions(curHandQuat, sliceSlot.sliceStartHandQuatInv);
+          tmpQuat.multiplyQuaternions(deltaQuat, sliceSlot.sliceStartObjQuat);
+          sliceGroup.position.copy(tmpA);
+          sliceGroup.quaternion.copy(tmpQuat);
+        }
+        updateClippingPlaneFromHandle();
+      }
+
+      // Im Handheld-AR-Modus kein VR-Hand-Tracking / 3D-Panel-Raycasting ausführen
+      if (!isHandheldARSession) {
+        updateHands(dt);
+        handleLocomotion(dt);
+      }
+
+      let newHoverId = null;
+      let newPartsHoverId = null;
+      let cadHovered = false;
+      hoveredPartMesh = null;
+      let hoverHitPoint = null;
+
+      if (!isHandheldARSession) {
+      for (const slot of slots) {
+        const activeSource = Boolean(slot.inputSource);
+        slot.rayLine.visible = activeSource && !(slot.isGrabbingCAD && slot.grabType === 'direct') && !slot.isGrabbingSlice;
+        slot.reticle.visible = false;
+        if (!activeSource) continue;
+
+        const { origin, dir } = getSlotRay(slot);
+
+        if (slot.draggedPanelGroup) {
+          const grp = slot.draggedPanelGroup;
+          const targetPt = origin.clone().addScaledVector(dir, slot.hudDragDist).add(slot.hudDragOffset);
+          grp.position.lerp(targetPt, 0.35);
+          const xrCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+          const camPos = new THREE.Vector3();
+          xrCam.getWorldPosition(camPos);
+          grp.lookAt(camPos.x, grp.position.y, camPos.z);
+          slot.reticle.position.copy(origin).addScaledVector(dir, slot.hudDragDist);
+          slot.reticle.visible = true;
+          continue;
+        }
+
+        let hitDist = 2.5;
+        let hitNormalObj = null;
+        const activeHandles = dragHandles.filter((h) => h.userData.dragGroup.visible);
+        const handleHits = raycaster.intersectObjects(activeHandles, false);
+        if (handleHits.length > 0) {
+          hitDist = handleHits[0].distance;
+          slot.reticle.position.copy(handleHits[0].point);
+          slot.reticle.visible = true;
+          hitNormalObj = handleHits[0].object.userData.dragGroup;
+        } else {
+          const hudHits = raycaster.intersectObject(hudPlane, false);
+          const partsHits = partsGroup.visible ? raycaster.intersectObject(partsPlane, false) : [];
+          if (hudHits.length > 0 && hudHits[0].uv) {
+            hitDist = hudHits[0].distance;
+            slot.reticle.position.copy(hudHits[0].point);
+            slot.reticle.visible = true;
+            hitNormalObj = hudGroup;
+            const px = hudHits[0].uv.x * HUD_W;
+            const py = (1 - hudHits[0].uv.y) * HUD_H;
+            for (const reg of hudRegions) {
+              if (px >= reg.x && px <= reg.x + reg.w && py >= reg.y && py <= reg.y + reg.h) {
+                newHoverId = reg.id;
+                slot.hoveredBtnRegion = reg;
+                slot.hoveredBtnTime = performance.now();
+                break;
+              }
+            }
+          } else if (partsHits.length > 0 && partsHits[0].uv) {
+            hitDist = partsHits[0].distance;
+            slot.reticle.position.copy(partsHits[0].point);
+            slot.reticle.visible = true;
+            hitNormalObj = partsGroup;
+            const px = partsHits[0].uv.x * PARTS_W;
+            const py = (1 - partsHits[0].uv.y) * PARTS_H;
+            for (const reg of partsRegions) {
+              if (px >= reg.x && px <= reg.x + reg.w && py >= reg.y && py <= reg.y + reg.h) {
+                newPartsHoverId = reg.id;
+                slot.hoveredBtnRegion = reg;
+                slot.hoveredBtnTime = performance.now();
+                break;
+              }
+            }
+          } else if (currentModel) {
+            const cadHits = raycaster.intersectObject(currentModel, true).filter((h) => h.object.isMesh && h.object.visible);
+            if (cadHits.length > 0) {
+              hitDist = cadHits[0].distance;
+              slot.reticle.position.copy(cadHits[0].point);
+              slot.reticle.visible = true;
+              cadHovered = true;
+              hoveredPartMesh = cadHits[0].object;
+              hoverHitPoint = cadHits[0].point;
+            }
+          }
+        }
+
+        // Quest-2-Cursor zur Kamera/Panel ausrichten & beim Pinch zusammenziehen
+        if (slot.reticle.visible) {
+          if (hitNormalObj) {
+            slot.reticle.quaternion.copy(hitNormalObj.quaternion);
+            slot.reticle.position.addScaledVector(dir, -0.004);
+          } else {
+            const xrCam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+            xrCam.getWorldPosition(tmpA);
+            slot.reticle.lookAt(tmpA);
+          }
+          const cursorScale = slot.isPinching ? 0.65 : 1.0;
+          slot.reticle.scale.setScalar(cursorScale);
+          slot.reticleRing.material.color.setHex(slot.isPinching ? 0x22c55e : 0xffffff);
+          slot.reticleDot.material.color.setHex(slot.isPinching ? 0xfacc15 : 0x38bdf8);
+        }
+
+        const posAttr = slot.rayLine.geometry.attributes.position;
+        posAttr.setXYZ(1, 0, 0, -hitDist);
+        posAttr.needsUpdate = true;
+      }
+      }
+
+      // Desktop-Maus-Hover für 3D-Bauteil-Labels
+      if (!renderer.xr.isPresenting && currentModel && pointerNDC.x >= -1 && pointerNDC.x <= 1) {
+        desktopRaycaster.setFromCamera(pointerNDC, camera);
+        const hits = desktopRaycaster.intersectObject(currentModel, true).filter((h) => h.object.isMesh && h.object.visible);
+        if (hits.length > 0) {
+          hoveredPartMesh = hits[0].object;
+          hoverHitPoint = hits[0].point;
+          cadHovered = true;
+        }
+      }
+
+      updateHoverLabel(hoveredPartMesh, hoverHitPoint || tmpA);
+
+      if (newHoverId !== hoveredRegionId) {
+        hoveredRegionId = newHoverId;
+        redrawHUD();
+      }
+      if (newPartsHoverId !== hoveredPartsId) {
+        hoveredPartsId = newPartsHoverId;
+        redrawPartsHUD();
+      }
+      // Eigene Box pro Einzelteil (wenn gelöst, explodiert, ausgewählt oder im Einzelteil-Modus anvisiert)
+      const anyPartDetached = modelParts.some((p) => p.mesh.userData.detached);
+      const isExploded = explodeFactor > 0.05;
+      const showWholeBox = (cadHovered || activeCADSlots.length > 0) && lockAssembly && !anyPartDetached && !isExploded;
+      if (highlightBox) highlightBox.visible = showWholeBox;
+
+      for (const p of modelParts) {
+        const ownBox = p.mesh.userData.ownBox;
+        if (!ownBox) continue;
+        const isGrabbed = activeCADSlots.some((s) => s.grabbedTarget === p.mesh);
+        const isHoveredPart = !lockAssembly && hoveredPartMesh === p.mesh;
+        const isDetached = Boolean(p.mesh.userData.detached);
+        const showOwn = p.mesh.visible && (isDetached || isExploded || isGrabbed || isHoveredPart || selectedPartMesh === p.mesh);
+        ownBox.visible = showOwn;
+        if (showOwn) {
+          if (isGrabbed && p.mesh.parent && p.mesh.userData.origLocalPos) {
+            p.mesh.getWorldPosition(tmpA);
+            tmpB.copy(p.mesh.userData.origLocalPos);
+            p.mesh.parent.localToWorld(tmpB);
+            const readyToReassemble = tmpA.distanceTo(tmpB) < 0.055;
+            ownBox.material.color.setHex(readyToReassemble ? 0x22c55e : 0xfacc15);
+          } else if (selectedPartMesh === p.mesh || isHoveredPart) {
+            ownBox.material.color.setHex(0xfacc15);
+          } else {
+            ownBox.material.color.setHex(0x38bdf8);
+          }
+        }
+      }
+
+      // Greifen: 2 Hände an ganzer Baugruppe = skalieren (mit Anti-Sprung-Schutz!); sonst jede Hand unabhängig
+      if (isTwoHandScaling && activeCADSlots.length === 2) {
+        tmpA.copy(getSlotGrabOrigin(activeCADSlots[0]));
+        tmpB.copy(getSlotGrabOrigin(activeCADSlots[1]));
+        const dist = tmpA.distanceTo(tmpB);
+        // Wenn der Handabstand durch Tracking-Verlust plötzlich springt (> 12 cm in 1 Frame) -> sofort abbrechen!
+        if (Math.abs(dist - twoHandLastDist) > 0.12 || dist < 0.04) {
+          releaseSlot(activeCADSlots[1]);
+        } else {
+          twoHandLastDist = dist;
+          const minS = baseModelScale * 0.12;
+          const maxS = baseModelScale * 8.0;
+          const targetScale = THREE.MathUtils.clamp(twoHandStartScale * (dist / twoHandStartDist), minS, maxS);
+          const curScale = cadPivot.scale.x;
+          // Anti-Explosions-Guard: pro Frame max. ±8% Größenänderung, relativ zur aktuellen Größe!
+          const safeScale = THREE.MathUtils.clamp(targetScale, curScale * 0.92, curScale * 1.08);
+          cadPivot.scale.setScalar(safeScale);
+
+          tmpMid.addVectors(tmpA, tmpB).multiplyScalar(0.5);
+          cadPivot.position.copy(twoHandStartPivotPos).add(tmpMid.sub(twoHandStartMid));
+          updateDimensionsText();
+        }
+      } else {
+        for (const s of activeCADSlots) {
+          const target = s.grabbedTarget || cadPivot;
+          if (s.grabType === 'direct') {
+            const curHandPos = getSlotGrabOrigin(s);
+            const curHandQuat = getSlotGrabQuat(s);
+
+            tmpA.subVectors(curHandPos, s.grabStartHandPos).add(s.grabStartTargetPos);
+            deltaQuat.multiplyQuaternions(curHandQuat, s.grabStartHandQuatInv);
+            tmpQuat.multiplyQuaternions(deltaQuat, s.grabStartTargetQuat);
+
+            if (target === cadPivot) {
+              cadPivot.position.copy(tmpA);
+              cadPivot.quaternion.copy(tmpQuat);
+            } else {
+              target.parent.updateMatrixWorld(true);
+              target.position.copy(target.parent.worldToLocal(tmpA.clone()));
+              const parentQuat = new THREE.Quaternion();
+              target.parent.getWorldQuaternion(parentQuat);
+              target.quaternion.copy(parentQuat.invert().multiply(tmpQuat));
+              target.getWorldPosition(tmpA);
+              tmpB.copy(target.userData.origLocalPos || new THREE.Vector3());
+              target.parent.localToWorld(tmpB);
+              if (tmpA.distanceTo(tmpB) > 0.025) target.userData.detached = true;
+              updateMeasureLine(tmpA, tmpB, false);
+            }
+          } else if (s.grabType === 'ray') {
+            const { origin, dir } = getSlotRay(s);
+            const worldTarget = origin.addScaledVector(dir, s.rayGrabDist).add(s.rayGrabOffset);
+            if (target === cadPivot) {
+              cadPivot.position.lerp(worldTarget, 0.35);
+            } else {
+              target.parent.updateMatrixWorld(true);
+              target.position.lerp(target.parent.worldToLocal(worldTarget.clone()), 0.35);
+              target.getWorldPosition(tmpA);
+              tmpB.copy(target.userData.origLocalPos || new THREE.Vector3());
+              target.parent.localToWorld(tmpB);
+              if (tmpA.distanceTo(tmpB) > 0.025) target.userData.detached = true;
+              updateMeasureLine(tmpA, tmpB, false);
+            }
+          }
+        }
+      }
+
+      // Live-Tisch-Einrasten beim Ablegen (für ganze Baugruppe ODER gelöstes Einzelteil) + Ziel-Ring
+      if (currentModel && activeCADSlots.length > 0 && autoSnap) {
+        const activeTarget = activeCADSlots[0].grabbedTarget || cadPivot;
+        const movingWhole = activeTarget === cadPivot;
+        activeTarget.getWorldPosition(tmpA);
+        const localInTable = tableGroup.worldToLocal(tmpA.clone());
+        const over = Math.abs(localInTable.x) < 0.56 && Math.abs(localInTable.z) < 0.40;
+
+        if (over) {
+          activeTarget.updateMatrixWorld(true);
+          const curBox = new THREE.Box3().setFromObject(movingWhole ? currentModel : activeTarget);
+          const distToTable = curBox.min.y - tableY;
+          const isTouchingTable = distToTable <= 0.032 && distToTable > -0.25;
+
+          if (isTouchingTable) {
+            if (movingWhole) {
+              const euler = new THREE.Euler().setFromQuaternion(cadPivot.quaternion, 'YXZ');
+              const snap90 = (a) => {
+                const nearest = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+                return Math.abs(a - nearest) < 0.45 ? nearest : a;
+              };
+              euler.x = snap90(euler.x);
+              euler.z = snap90(euler.z);
+              tmpQuat.setFromEuler(euler);
+              cadPivot.quaternion.slerp(tmpQuat, 0.25);
+
+              cadPivot.updateMatrixWorld(true);
+              const clampedBox = new THREE.Box3().setFromObject(currentModel);
+              cadPivot.position.y += (tableY + 0.002) - clampedBox.min.y;
+            } else if (activeTarget.parent) {
+              // Einzelteil setzt ebenfalls satt auf der Tischplatte auf
+              const clampedWorld = tmpA.clone();
+              clampedWorld.y += (tableY + 0.002) - curBox.min.y;
+              activeTarget.position.copy(activeTarget.parent.worldToLocal(clampedWorld));
+            }
+
+            landingRing.material.color.setHex(0x22c55e); // Grün = Eingerastet!
+            landingRing.scale.setScalar(1.22);
+          } else {
+            landingRing.material.color.setHex(0x38bdf8); // Cyan = Über dem Tisch
+            landingRing.scale.setScalar(1.0);
+          }
+
+          landingRing.visible = distToTable > -0.25;
+          landingRing.position.x = localInTable.x;
+          landingRing.position.z = localInTable.z;
+        } else {
+          landingRing.visible = false;
+        }
+      } else {
+        landingRing.visible = false;
+      }
+
+      if (snapAnim.active && snapAnim.targetObj) {
+        snapAnim.targetObj.position.lerp(snapAnim.targetPos, 0.22);
+        snapAnim.targetObj.quaternion.slerp(snapAnim.targetQuat, 0.22);
+        if (snapAnim.targetObj.position.distanceTo(snapAnim.targetPos) < 0.002) {
+          snapAnim.targetObj.position.copy(snapAnim.targetPos);
+          snapAnim.targetObj.quaternion.copy(snapAnim.targetQuat);
+          const doneCb = snapAnim.onDone;
+          snapAnim.onDone = null;
+          snapAnim.active = false;
+          if (doneCb) doneCb();
+        }
+      }
+
+      if (!renderer.xr.isPresenting) {
+        if (markerARActive) {
+          updateMarkerTrackingFrame();
+        } else if (gyroActive && gyroBaseQuat) {
+          // Gyroskop dreht Kamera sanft im Live-Kamera-Modus
+          tmpQuat.copy(gyroBaseQuat).multiply(gyroCurrentQuat);
+          camera.quaternion.slerp(tmpQuat, 0.25);
+        } else {
+          controls.update();
+        }
+      }
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      if (renderer.xr.isPresenting) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      if (markerARActive) {
+        camera.fov = window.innerHeight > window.innerWidth ? 68 : 46;
+      }
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
