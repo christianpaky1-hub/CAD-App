@@ -572,6 +572,7 @@
         <button class="m-cta" id="mBtnReposition" style="display:none;">📍 Neu platzieren</button>
         <button class="m-cta apple" id="mBtnAppleAR">🍎 ARKit 1:1</button>
         <button class="m-cta" id="mBtnCameraAR">📷 Kamera</button>
+        <a class="m-cta" id="mBtnScanner" href="prop_scanner.html" style="text-decoration:none; border-color:rgba(250,204,21,0.85); background:rgba(245,158,11,0.28); color:#fef9c3;">✋ Scan &amp; Hand</a>
       </div>
 
       <div class="m-tool-strip m-interactive">
@@ -3255,6 +3256,7 @@
     const mBtnReposition = document.getElementById('mBtnReposition');
     const mBtnAppleAR = document.getElementById('mBtnAppleAR');
     const mBtnCameraAR = document.getElementById('mBtnCameraAR');
+    const mBtnScanner = document.getElementById('mBtnScanner');
     const mBtnMode = document.getElementById('mBtnMode');
     const mBtnExplode = document.getElementById('mBtnExplode');
     const mBtnSlice = document.getElementById('mBtnSlice');
@@ -3570,6 +3572,7 @@
       mBtnCameraAR.style.display = (!isHandheldARSession && !markerARActive) ? '' : 'none';
       mBtnCameraAR.classList.toggle('active', liveCameraActive && !markerARActive);
       mBtnCameraAR.textContent = (liveCameraActive && !markerARActive) ? '📷 Kamera: AN' : '📷 Kamera';
+      if (mBtnScanner) mBtnScanner.style.display = (!isHandheldARSession && !markerARActive) ? '' : 'none';
 
       // Tool-Buttons synchronisieren
       mBtnMode.textContent = renderMode === 'holo' ? 'Hologramm' : (renderMode === 'solid' ? 'Solid' : 'Drahtgitter');
