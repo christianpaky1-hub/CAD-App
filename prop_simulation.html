@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stark Lab – AR-Prop 3D-Simulation</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #111c2d 0%, #060a11 70%, #030508 100%);
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 20;
+      width: 300px;
+      background: rgba(9, 14, 24, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 14px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    #hud h1 {
+      font-size: 15px;
+      font-weight: 800;
+      color: #38bdf8;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+    .sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.4;
+      margin-bottom: 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .btn {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+      text-decoration: none;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.15); }
+    .btn.active {
+      background: rgba(14, 165, 233, 0.42);
+      border-color: rgba(125, 211, 252, 0.9);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+    .btn.full { grid-column: span 2; }
+    .specs {
+      font-size: 11px;
+      color: #cbd5e1;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 8px;
+      line-height: 1.5;
+    }
+    .specs b { color: #7dd3fc; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="lib/cv.js"></script>
+  <script src="lib/aruco.js"></script>
+  <script src="lib/aruco_4x4_1000.js"></script>
+</head>
+<body>
+  <div id="hud">
+    <h1>STARK LAB • AR-PROP SIMULATION</h1>
+    <div class="sub">
+      Echte Vorschau von <b>stark_lab_ar_prop.stl</b> mit beiden ArUco-Markern (ID 0 &amp; ID 1) und dem aufklappenden Hologramm-Tablet.
+    </div>
+    <div class="grid">
+      <button class="btn full active" id="btnFold">📂 Hologramm einklappen</button>
+      <button class="btn active" id="btnMotion">👋 Hand-Bewegung</button>
+      <button class="btn" id="btnScan">🔍 Scan-Effekt</button>
+      <button class="btn" id="btnShowStickers">🎯 Sticker: AN</button>
+      <button class="btn" id="btnViewBack">↺ Rückseite</button>
+      <a class="btn full" href="prop_scanner.html" style="border-color:rgba(250,204,21,0.75);color:#fef08a;">✋ Live-Scanner + Hand-Tracking öffnen</a>
+      <a class="btn full" href="models/stark_lab_ar_prop.stl" download style="border-color:rgba(56,189,248,0.65);color:#7dd3fc;">⬇ STL herunterladen</a>
+    </div>
+    <div class="specs">
+      <b>Maße:</b> 124 × 45,2 × 7,2 mm (~16,8 g PLA)<br />
+      <b>Taschen:</b> 2× 30 × 30 mm (1,2 mm tief)<br />
+      <b>Tipp:</b> Mit der Maus drehen &amp; zoomen!
+    </div>
+    <div id="fileWarn" style="display:none;margin-top:8px;padding:8px;border-radius:8px;background:rgba(244,63,94,0.22);border:1px solid rgba(251,113,133,0.75);font-size:11px;color:#ffe4e6;">
+      Bitte über den Server öffnen:<br /><b>http://127.0.0.1:8765/prop_simulation.html</b>
+    </div>
+  </div>
+
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('fileWarn').style.display = 'block';
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+    const scene = new THREE.Scene();
+
+    // Kamera & Controls (Maße in Millimetern direkt wie in der STL -> 1 unit = 1 mm)
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1, 2000);
+    camera.position.set(115, 118, 250);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 56, 0);
+    controls.enableDamping = true;
+    controls.update();
+
+    // Beleuchtung für mattschwarzes PLA + Cyan-Hologramm-Schimmer
+    scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x1e293b, 1.3));
+    const key = new THREE.DirectionalLight(0xffffff, 2.0);
+    key.position.set(140, 220, 180);
+    key.castShadow = true;
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0x38bdf8, 1.4);
+    rim.position.set(-160, 120, -140);
+    scene.add(rim);
+
+    // Dezentes Werkstatt-Raster unter dem Prop
+    const grid = new THREE.GridHelper(360, 18, 0x38bdf8, 0x1e3a5f);
+    grid.position.y = -26;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.28;
+    scene.add(grid);
+
+    // Haupt-Gruppe für das bewegte AR-Prop (Hand-Simulation)
+    const propRig = new THREE.Group();
+    scene.add(propRig);
+
+    // STL laden (flach in XY, Z = 0 Rückseite, Vorderseite bei Z = +6/+7.2)
+    const stlGroup = new THREE.Group();
+    propRig.add(stlGroup);
+
+    new STLLoader().load('models/stark_lab_ar_prop.stl', (geo) => {
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x1b222c,
+        roughness: 0.62,
+        metalness: 0.18
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // Leicht zentrieren auf Y=0..45
+      stlGroup.add(mesh);
+
+      // Feine Kantenlinien für optimale Lesbarkeit der Taschen & Fasen
+      const edges = new THREE.EdgesGeometry(geo, 22);
+      const edgeLine = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 })
+      );
+      stlGroup.add(edgeLine);
+    });
+
+    // Echte ArUco 4×4 ID 0 (links) & ID 1 (rechts) Texturen direkt in die Taschen legen
+    function createMarkerTexture(id) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 256, 256);
+
+      const dict = new window.AR.Dictionary('ARUCO_4X4_1000');
+      const code = dict.codeList[id];
+      const cells = 6; // 1 schwarzer Rand + 4x4 Daten + 1 schwarzer Rand
+      const pad = 28;  // weißer Rand außen (Quiet Zone)
+      const cellSize = (256 - pad * 2) / cells;
+
+      // Schwarzer Rahmen
+      ctx.fillStyle = '#05070a';
+      ctx.fillRect(pad, pad, cellSize * cells, cellSize * cells);
+
+      // Weiße Daten-Bits
+      ctx.fillStyle = '#ffffff';
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          if (code[y * 4 + x] === '1') {
+            ctx.fillRect(
+              pad + (x + 1) * cellSize,
+              pad + (y + 1) * cellSize,
+              cellSize + 0.5,
+              cellSize + 0.5
+            );
+          }
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      return tex;
+    }
+
+    const stickersGroup = new THREE.Group();
+    const stickerGeo = new THREE.PlaneGeometry(29.5, 29.5);
+    const leftSticker = new THREE.Mesh(
+      stickerGeo,
+      new THREE.MeshBasicMaterial({ map: createMarkerTexture(0) })
+    );
+    leftSticker.position.set(-44, 26, 4.95);
+    const rightSticker = new THREE.Mesh(
+      stickerGeo,
+      new THREE.MeshBasicMaterial({ map: createMarkerTexture(1) })
+    );
+    rightSticker.position.set(44, 26, 4.95);
+    stickersGroup.add(leftSticker, rightSticker);
+    propRig.add(stickersGroup);
+
+    // Leuchtende Anker-Strahlen aus den beiden Marker-Zentren nach oben ins Hologramm
+    const anchorBeamMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 });
+    const leftBeamGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-44, 26, 5.2),
+      new THREE.Vector3(-60, 56, 8)
+    ]);
+    const rightBeamGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(44, 26, 5.2),
+      new THREE.Vector3(60, 56, 8)
+    ]);
+    const anchorBeams = new THREE.Group();
+    anchorBeams.add(new THREE.Line(leftBeamGeo, anchorBeamMat), new THREE.Line(rightBeamGeo, anchorBeamMat));
+    propRig.add(anchorBeams);
+
+    // --- Aufklappbares Stark-Lab Hologramm-Tablet (vogel.dev Style!) ---
+    const holoRoot = new THREE.Group();
+    holoRoot.position.set(0, 52, 10);
+    propRig.add(holoRoot);
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function makeLeftPanelTexture() {
+      const c = document.createElement('canvas');
+      c.width = 640; c.height = 420;
+      const ctx = c.getContext('2d');
+      roundRect(ctx, 8, 8, 624, 404, 28);
+      ctx.fillStyle = 'rgba(6, 18, 32, 0.84)';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText('STARK LAB • DUAL-MARKER LOCK', 34, 52);
+
+      ctx.fillStyle = '#22c55e';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText('● ID 0 + ID 1 SYNCED   |   JITTER < 0.4 px', 34, 88);
+
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fillRect(34, 108, 572, 2);
+
+      const rows = [
+        ['TRACKING-MODUS', '6DoF Dual-ArUco'],
+        ['PROP-GRÖSSE', '124 × 45,2 mm'],
+        ['BAUGRUPPE', 'Druckluftmotor'],
+        ['CLOUD-SYNC', 'Supabase Ready']
+      ];
+      rows.forEach(([k, v], i) => {
+        const y = 148 + i * 54;
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
+        roundRect(ctx, 34, y - 24, 572, 42, 10);
+        ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 20px system-ui, sans-serif';
+        ctx.fillText(k, 52, y + 4);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 22px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(v, 588, y + 4);
+        ctx.textAlign = 'left';
+      });
+
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText('SCAN READY • 1:1 MAßSTAB', 34, 382);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeRightPanelTexture() {
+      const c = document.createElement('canvas');
+      c.width = 640; c.height = 420;
+      const ctx = c.getContext('2d');
+      roundRect(ctx, 8, 8, 624, 404, 28);
+      ctx.fillStyle = 'rgba(6, 18, 32, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText('/ LIVE CAD VIEWPORT', 34, 52);
+
+      // Feines Zielkreuz
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(34, 78, 572, 260);
+      ctx.beginPath();
+      ctx.moveTo(320, 90); ctx.lineTo(320, 326);
+      ctx.moveTo(50, 208); ctx.lineTo(590, 208);
+      ctx.stroke();
+
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '600 20px system-ui, sans-serif';
+      ctx.fillText('EXPLODE  •  SCHNITT  •  1:1 MM', 34, 378);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Linkes & rechtes Flügel-Panel (klappen aus der Mitte auf!)
+    const leftWing = new THREE.Group();
+    const rightWing = new THREE.Group();
+    holoRoot.add(leftWing, rightWing);
+
+    const panelGeo = new THREE.PlaneGeometry(118, 78);
+    const leftPanelMesh = new THREE.Mesh(
+      panelGeo,
+      new THREE.MeshBasicMaterial({ map: makeLeftPanelTexture(), transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+    );
+    leftPanelMesh.position.set(-62, 42, 0);
+    leftWing.add(leftPanelMesh);
+
+    const rightPanelMesh = new THREE.Mesh(
+      panelGeo,
+      new THREE.MeshBasicMaterial({ map: makeRightPanelTexture(), transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+    );
+    rightPanelMesh.position.set(62, 42, 0);
+    rightWing.add(rightPanelMesh);
+
+    // Rotierendes Mini-CAD-Hologramm direkt vor dem rechten Flügel
+    const miniCad = new THREE.Group();
+    miniCad.position.set(62, 42, 22);
+    const gearOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(19, 4.2, 12, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.85 })
+    );
+    const gearCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(8, 8, 22, 18),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, wireframe: true, transparent: true, opacity: 0.9 })
+    );
+    gearCore.rotation.x = Math.PI / 2;
+    miniCad.add(gearOuter, gearCore);
+    rightWing.add(miniCad);
+
+    // Scan-Effekt (Kegel + Zielbox nach vorne)
+    const scanGroup = new THREE.Group();
+    scanGroup.visible = false;
+    const scanBox = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(58, 78, 58)),
+      new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.92 })
+    );
+    scanBox.position.set(0, 34, 88);
+    const scanPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(58, 58),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+    );
+    scanPlane.rotation.x = Math.PI / 2;
+    scanPlane.position.set(0, 34, 88);
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(42, 82, 4, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.25 })
+    );
+    cone.rotation.x = -Math.PI / 2;
+    cone.position.set(0, 34, 46);
+    scanGroup.add(scanBox, scanPlane, cone);
+    propRig.add(scanGroup);
+
+    // UI-State
+    let foldedOpen = true;
+    let foldT = 1;
+    let motionOn = true;
+    let scanOn = false;
+    let stickersOn = true;
+
+    const btnFold = document.getElementById('btnFold');
+    const btnMotion = document.getElementById('btnMotion');
+    const btnScan = document.getElementById('btnScan');
+    const btnShowStickers = document.getElementById('btnShowStickers');
+    const btnViewBack = document.getElementById('btnViewBack');
+
+    btnFold.addEventListener('click', () => {
+      foldedOpen = !foldedOpen;
+      btnFold.classList.toggle('active', foldedOpen);
+      btnFold.textContent = foldedOpen ? '📂 Hologramm einklappen' : '📂 Hologramm aufklappen';
+    });
+    btnMotion.addEventListener('click', () => {
+      motionOn = !motionOn;
+      btnMotion.classList.toggle('active', motionOn);
+    });
+    btnScan.addEventListener('click', () => {
+      scanOn = !scanOn;
+      scanGroup.visible = scanOn;
+      btnScan.classList.toggle('active', scanOn);
+    });
+    btnShowStickers.addEventListener('click', () => {
+      stickersOn = !stickersOn;
+      stickersGroup.visible = stickersOn;
+      btnShowStickers.textContent = stickersOn ? '🎯 Sticker: AN' : '🎯 Sticker: AUS';
+    });
+    btnViewBack.addEventListener('click', () => {
+      const isFront = camera.position.z > 0;
+      camera.position.set(isFront ? -85 : 115, isFront ? 90 : 118, isFront ? -220 : 250);
+      controls.target.set(0, 42, 0);
+      controls.update();
+    });
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const t = clock.getElapsedTime();
+
+      // Sanfte Fold-Out / Collapse Animation
+      const target = foldedOpen ? 1 : 0;
+      foldT += (target - foldT) * 0.1;
+      const s = Math.max(0.01, foldT);
+      holoRoot.scale.set(0.18 + 0.82 * s, 0.08 + 0.92 * s, 1);
+      holoRoot.position.y = 32 + 20 * s;
+      leftWing.rotation.y = (1 - s) * 1.15;
+      rightWing.rotation.y = -(1 - s) * 1.15;
+      anchorBeams.visible = foldT > 0.06;
+
+      miniCad.rotation.y = t * 1.1;
+      miniCad.rotation.x = Math.sin(t * 0.7) * 0.25;
+
+      if (scanOn) {
+        scanPlane.position.y = 34 + Math.sin(t * 3.0) * 34;
+      }
+
+      if (motionOn) {
+        propRig.rotation.y = Math.sin(t * 0.8) * 0.24;
+        propRig.rotation.x = Math.sin(t * 0.55) * 0.09;
+        propRig.position.y = Math.sin(t * 1.3) * 4.5;
+      } else {
+        propRig.rotation.set(0, 0, 0);
+        propRig.position.y = 0;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

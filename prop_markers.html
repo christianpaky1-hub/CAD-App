@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stark Lab – AR-Prop Marker (Druckvorlage 29,5×29,5 mm)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      gap: 18px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 12px 18px;
+      max-width: 720px;
+      text-align: center;
+    }
+    .toolbar h1 { width: 100%; font-size: 16px; color: #38bdf8; }
+    .toolbar p { width: 100%; font-size: 12.5px; color: #94a3b8; line-height: 1.45; }
+    .btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.8);
+      background: rgba(14, 165, 233, 0.28);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn.secondary { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); }
+
+    .sheet {
+      background: #fff;
+      color: #0f172a;
+      width: 210mm;
+      max-width: 96vw;
+      padding: 18mm 16mm;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12mm;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    }
+    .pair {
+      display: flex;
+      gap: 18mm;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .sticker-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3mm;
+    }
+    .sticker-label {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #334155;
+    }
+    /* Außenkante exakt 29.5 mm -> passt sauber in die 30.0 × 30.0 mm STL-Tasche! */
+    .sticker {
+      width: 29.5mm;
+      height: 29.5mm;
+      background: #ffffff;
+      border: 0.4mm dashed #64748b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .sticker svg {
+      width: 29.5mm;
+      height: 29.5mm;
+      display: block;
+      shape-rendering: crispEdges;
+    }
+    .ruler {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9pt;
+      font-weight: 700;
+      color: #334155;
+    }
+    .ruler-bar {
+      width: 50mm;
+      height: 4mm;
+      border: 1.5px solid #0f172a;
+      background: repeating-linear-gradient(90deg, #0f172a 0mm, #0f172a 10mm, #fff 10mm, #fff 20mm);
+    }
+    @media print {
+      @page { size: A4 portrait; margin: 0; }
+      body { background: #fff; padding: 0; }
+      .toolbar { display: none !important; }
+      .sheet { width: 210mm; max-width: none; box-shadow: none; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <h1>STARK LAB • DUAL-MARKER STICKER FÜR 3D-DRUCK-PROP</h1>
+    <p>
+      Mit <b>100 % Skalierung</b> drucken, an der gestrichelten Linie ausschneiden (<b>29,5 × 29,5 mm</b>)
+      und in die beiden vertieften Taschen von <b>stark_lab_ar_prop.stl</b> einkleben (links ID 0, rechts ID 1).
+    </p>
+    <button class="btn" onclick="window.print()">🖨️ Sticker drucken (100 %)</button>
+    <a class="btn secondary" href="models/stark_lab_ar_prop.stl" download>⬇ STL herunterladen</a>
+    <a class="btn secondary" href="./">← Zurück</a>
+  </div>
+
+  <div class="sheet">
+    <div style="font-size:13pt;font-weight:800;color:#0284c7;letter-spacing:0.8px;">
+      STARK LAB • AR-PROP STICKER (29,5 × 29,5 mm)
+    </div>
+    <div class="pair">
+      <div class="sticker-wrap">
+        <div class="sticker-label">LINKS • ID 0 (SCAN)</div>
+        <div class="sticker">
+          <!-- ArUco 4x4_1000 ID 0: [181, 50] = 1011 0101 0011 0010 -->
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">
+            <rect x="0" y="0" width="8" height="8" fill="#ffffff"/>
+            <rect x="1" y="1" width="6" height="6" fill="#000000"/>
+            <rect x="2" y="2" width="1" height="1" fill="#ffffff"/>
+            <rect x="4" y="2" width="1" height="1" fill="#ffffff"/>
+            <rect x="5" y="2" width="1" height="1" fill="#ffffff"/>
+            <rect x="3" y="3" width="1" height="1" fill="#ffffff"/>
+            <rect x="5" y="3" width="1" height="1" fill="#ffffff"/>
+            <rect x="4" y="4" width="1" height="1" fill="#ffffff"/>
+            <rect x="5" y="4" width="1" height="1" fill="#ffffff"/>
+            <rect x="4" y="5" width="1" height="1" fill="#ffffff"/>
+          </svg>
+        </div>
+      </div>
+      <div class="sticker-wrap">
+        <div class="sticker-label">RECHTS • ID 1 (FOLD)</div>
+        <div class="sticker">
+          <!-- ArUco 4x4_1000 ID 1: [15, 154] = 0000 1111 1001 1010 -->
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">
+            <rect x="0" y="0" width="8" height="8" fill="#ffffff"/>
+            <rect x="1" y="1" width="6" height="6" fill="#000000"/>
+            <rect x="2" y="3" width="1" height="1" fill="#ffffff"/>
+            <rect x="3" y="3" width="1" height="1" fill="#ffffff"/>
+            <rect x="4" y="3" width="1" height="1" fill="#ffffff"/>
+            <rect x="5" y="3" width="1" height="1" fill="#ffffff"/>
+            <rect x="2" y="4" width="1" height="1" fill="#ffffff"/>
+            <rect x="5" y="4" width="1" height="1" fill="#ffffff"/>
+            <rect x="2" y="5" width="1" height="1" fill="#ffffff"/>
+            <rect x="4" y="5" width="1" height="1" fill="#ffffff"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+    <div class="ruler">
+      <span>Kontrolle 50 mm:</span>
+      <div class="ruler-bar"></div>
+    </div>
+  </div>
+</body>
+</html>
