@@ -1259,7 +1259,7 @@
     }
 
     function drawPropHologram(now, dt) {
-      const visible = holoPose.active && (now - holoPose.lastSeen) < 850;
+      const visible = holoPose.active && (now - holoPose.lastSeen) < 1100;
       if (!visible) return;
 
       // Sanfte Falt-Animation (klappt beim Tippen auf ID 1 zusammen & wieder auf!)
@@ -1482,6 +1482,7 @@
       const scaleX = viewW / targetW;
       const scaleY = viewH / targetH;
       const seenNow = { 0: false, 1: false };
+      let maxMarkerSpeed = 0;
 
       for (const m of found) {
         if (m.id !== 0 && m.id !== 1) continue;
@@ -1490,19 +1491,38 @@
         const cx = corners.reduce((a, p) => a + p.x, 0) / 4;
         const cy = corners.reduce((a, p) => a + p.y, 0) / 4;
         const st = markerState[m.id];
-        if (!st.seen) { st.smoothCenter.x = cx; st.smoothCenter.y = cy; }
-        else { st.smoothCenter.x += (cx - st.smoothCenter.x) * 0.4; st.smoothCenter.y += (cy - st.smoothCenter.y) * 0.4; }
+        if (!st.seen) {
+          st.smoothCenter.x = cx;
+          st.smoothCenter.y = cy;
+          st.speed = 0;
+        } else {
+          const dtM = Math.max(0.016, (now - st.lastSeen) / 1000);
+          const jump = Math.hypot(cx - st.smoothCenter.x, cy - st.smoothCenter.y);
+          const instSpeed = jump / dtM;
+          st.speed = (st.speed || 0) * 0.5 + instSpeed * 0.5;
+          st.smoothCenter.x += (cx - st.smoothCenter.x) * 0.42;
+          st.smoothCenter.y += (cy - st.smoothCenter.y) * 0.42;
+        }
+        maxMarkerSpeed = Math.max(maxMarkerSpeed, st.speed || 0);
         st.seen = true; st.lastSeen = now; st.corners = corners; st.occStart = 0; st.triggered = false;
       }
+
+      // Bewegungs-Schutz: Wenn die Halterung gerade bewegt wird (Motion Blur!), KEINEN Finger-Tipp auslösen!
+      const isMovingFast = maxMarkerSpeed > 135;
 
       for (const id of [0, 1]) {
         const st = markerState[id];
         const other = markerState[id === 0 ? 1 : 0];
         if (!seenNow[id]) {
-          if (st.seen && (now - other.lastSeen) < 250 && (now - st.lastSeen) > 120) {
+          if (isMovingFast) {
+            st.occStart = 0;
+          } else if (st.seen && (now - other.lastSeen) < 220 && (now - st.lastSeen) > 150) {
             if (!st.occStart) st.occStart = now;
-            if (!st.triggered && (now - st.occStart) > 180) {
+            const cooldownOk = (now - (st.lastOccTrigger || 0)) > 2000;
+            // Bewusstes Abdecken: ~480 ms ruhig halten statt 180 ms
+            if (!st.triggered && cooldownOk && (now - st.occStart) > 480) {
               st.triggered = true;
+              st.lastOccTrigger = now;
               if (id === 0) startScan('ID 0');
               else {
                 holoFoldOpen = !holoFoldOpen;
@@ -1511,7 +1531,7 @@
               }
             }
           }
-          if ((now - st.lastSeen) > 750) { st.seen = false; st.occStart = 0; st.triggered = false; }
+          if ((now - st.lastSeen) > 1100) { st.seen = false; st.occStart = 0; st.triggered = false; }
         }
       }
 
@@ -1546,7 +1566,7 @@
       } else if ((id0Ok || id1Ok) && holoPose.active) {
         // Während 1 Marker kurz vom Finger verdeckt wird, bleibt das Hologramm stehen!
         holoPose.lastSeen = now;
-      } else if ((now - holoPose.lastSeen) > 850) {
+      } else if ((now - holoPose.lastSeen) > 1100) {
         holoPose.active = false;
       }
     }
