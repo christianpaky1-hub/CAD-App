@@ -1,9 +1,10 @@
-const CACHE_NAME = 'stark-lab-ar-v5';
+const CACHE_NAME = 'stark-lab-ar-v9';
 const CORE_ASSETS = [
   './',
   './index.html',
   './marker.html',
   './prop_markers.html',
+  './stark_lab_ar_prop_marker_A4.pdf',
   './prop_simulation.html',
   './prop_scanner.html',
   './manifest.json',

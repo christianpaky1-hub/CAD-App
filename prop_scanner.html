@@ -33,6 +33,11 @@
       height: 100%;
       z-index: 2;
       pointer-events: none;
+      touch-action: none;
+    }
+    body.circle-mode #overlayCanvas {
+      pointer-events: auto;
+      cursor: crosshair;
     }
 
     /* Ultra-kompakte obere Status-Leiste */
@@ -150,13 +155,41 @@
       border-radius: 10px;
       text-align: center;
     }
-    .resClose {
-      background: none;
-      border: none;
-      color: #94a3b8;
-      font-size: 16px;
-      padding: 2px 4px;
-      cursor: pointer;
+    .resLinks {
+      display: flex;
+      gap: 8px;
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .resLinks a {
+      color: #7dd3fc;
+      text-decoration: none;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.14);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+    .keyBox {
+      background: rgba(250, 204, 21, 0.08);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      border-radius: 10px;
+      padding: 8px;
+      font-size: 11px;
+      color: #fef3c7;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dbtn.circle {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: rgba(251, 191, 36, 0.85);
+      color: #fef08a;
+    }
+    .dbtn.circle.active {
+      background: rgba(245, 158, 11, 0.52);
+      border-color: #fde047;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.45);
     }
 
     /* Toast */
@@ -223,6 +256,25 @@
     .dbtn.active {
       background: rgba(34, 197, 94, 0.36);
       border-color: rgba(74, 222, 128, 0.9);
+    }
+    .dbtn.jarvis {
+      border-color: rgba(56, 189, 248, 0.85);
+      background: rgba(14, 165, 233, 0.24);
+      position: relative;
+    }
+    .dbtn.jarvis.listening {
+      background: rgba(56, 189, 248, 0.55);
+      border-color: #e0f2fe;
+      animation: arcPulse 1.05s infinite ease-in-out;
+    }
+    .dbtn.jarvis.speaking {
+      background: rgba(34, 197, 94, 0.48);
+      border-color: #86efac;
+      animation: arcPulse 0.75s infinite ease-in-out;
+    }
+    @keyframes arcPulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(56, 189, 248, 0.45); transform: scale(1); }
+      50% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.95); transform: scale(1.06); }
     }
 
     /* Datenbank-Drawer */
@@ -333,15 +385,26 @@
       <div class="resEyebrow" id="resEyebrow">MATCH</div>
       <div class="resTitle" id="resTitle">–</div>
       <div class="resDesc" id="resDesc"></div>
+      <div class="resLinks" id="resLinks"></div>
     </div>
     <div class="resBadge" id="resBadge">–</div>
-    <button class="resClose" id="resClose" aria-label="Schließen">✕</button>
+    <button class="resClose" id="resClose" aria-label="Schließen" style="background:none;border:none;color:#94a3b8;font-size:16px;padding:2px 4px;cursor:pointer;">✕</button>
   </div>
 
   <div id="archiveDrawer">
     <div class="archHead">
       <h2>OBJEKT-DATENBANK</h2>
-      <button class="dbtn" id="btnCloseArchive" style="padding:4px 10px;font-size:11px;">✕</button>
+      <div style="display:flex;gap:5px;">
+        <button class="dbtn" id="btnToggleKey" style="padding:4px 9px;font-size:11px;">⚙️</button>
+        <button class="dbtn" id="btnCloseArchive" style="padding:4px 10px;font-size:11px;">✕</button>
+      </div>
+    </div>
+    <div class="keyBox" id="keyBox" style="display:none;">
+      <div><b>Pro-Erkennung (Circle to Search):</b> Optionalen kostenlosen <b>Gemini API Key</b> eintragen — erkennt exakte Modelle, Marken, Platinen &amp; Werkzeuge! Wird <b>nur lokal</b> auf diesem Handy gespeichert.</div>
+      <div class="archSearchRow">
+        <input class="archInput" id="geminiKeyInput" type="password" placeholder="AIza... (aus Google AI Studio)" />
+        <button class="dbtn primary" id="btnSaveGeminiKey" style="padding:6px 10px;font-size:11px;">Speichern</button>
+      </div>
     </div>
     <div class="archSearchRow">
       <input class="archInput" id="onlineQuery" type="text" placeholder="Suchen (z.B. Druckluftmotor, Jaguar, ESP32…)" />
@@ -355,6 +418,7 @@
   <div id="bottomDock">
     <button class="dbtn primary" id="btnStartCam">📷</button>
     <button class="dbtn scan" id="btnScan">🔍 SCAN</button>
+    <button class="dbtn jarvis" id="btnJarvis" title="J.A.R.V.I.S. Sprachassistent">🎙️</button>
     <button class="dbtn" id="btnHand">✋</button>
     <button class="dbtn" id="btnArchive">🗂 0</button>
   </div>
@@ -366,11 +430,27 @@
       bottle: 'Flasche', cup: 'Tasse / Becher', 'wine glass': 'Glas', bowl: 'Schüssel',
       fork: 'Gabel', knife: 'Messer', spoon: 'Löffel', chair: 'Stuhl', couch: 'Sofa',
       bed: 'Bett', 'dining table': 'Tisch', laptop: 'Laptop', mouse: 'Computermaus',
-      keyboard: 'Tastatur', 'cell phone': 'Smartphone', remote: 'Fernbedienung',
-      book: 'Buch / Heft', clock: 'Uhr', scissors: 'Schere', backpack: 'Rucksack',
-      handbag: 'Tasche', suitcase: 'Koffer', tv: 'Monitor / TV', 'potted plant': 'Pflanze',
-      toothbrush: 'Zahnbürste', 'hair drier': 'Föhn', apple: 'Apfel', banana: 'Banane',
-      orange: 'Orange', vase: 'Vase', umbrella: 'Regenschirm', 'teddy bear': 'Plüschtier'
+      keyboard: 'Computertastatur', 'cell phone': 'Smartphone', remote: 'Fernbedienung',
+      book: 'Buch', clock: 'Uhr', scissors: 'Schere', backpack: 'Rucksack',
+      handbag: 'Tasche', suitcase: 'Koffer', tv: 'Fernseher', 'potted plant': 'Zimmerpflanze',
+      toothbrush: 'Zahnbürste', 'hair drier': 'Haartrockner', apple: 'Apfel', banana: 'Banane',
+      orange: 'Orange (Frucht)', vase: 'Vase', umbrella: 'Regenschirm', 'teddy bear': 'Teddybär'
+    };
+
+    // Eindeutige Wikipedia-Artikel (verhindert z.B. "Monitor" -> Kriegsschiff USS Monitor!)
+    const WIKI_TITLES = {
+      person: 'Mensch', bicycle: 'Fahrrad', car: 'Automobil', motorcycle: 'Motorrad',
+      airplane: 'Flugzeug', bus: 'Omnibus', train: 'Eisenbahn', truck: 'Lastkraftwagen',
+      boat: 'Boot', bottle: 'Flasche', cup: 'Tasse', 'wine glass': 'Weinglas',
+      bowl: 'Schüssel', fork: 'Essgabel', knife: 'Messer', spoon: 'Löffel',
+      chair: 'Stuhl', couch: 'Sofa', bed: 'Bett', 'dining table': 'Tisch',
+      laptop: 'Notebook', mouse: 'Computermaus', keyboard: 'Computertastatur',
+      'cell phone': 'Smartphone', remote: 'Fernbedienung', book: 'Buch',
+      clock: 'Uhr', scissors: 'Schere', backpack: 'Rucksack', handbag: 'Handtasche',
+      suitcase: 'Koffer', tv: 'Fernseher', 'potted plant': 'Zimmerpflanze',
+      toothbrush: 'Zahnbürste', 'hair drier': 'Haartrockner', apple: 'Kulturapfel',
+      banana: 'Bananen', orange: 'Orange_(Frucht)', vase: 'Vase',
+      umbrella: 'Regenschirm', 'teddy bear': 'Teddybär'
     };
 
     const camVideo = document.getElementById('camVideo');
@@ -388,13 +468,38 @@
     const resEyebrow = document.getElementById('resEyebrow');
     const resTitle = document.getElementById('resTitle');
     const resDesc = document.getElementById('resDesc');
+    const resLinks = document.getElementById('resLinks');
     const resBadge = document.getElementById('resBadge');
     const btnStartCam = document.getElementById('btnStartCam');
     const btnScan = document.getElementById('btnScan');
+    const btnJarvis = document.getElementById('btnJarvis');
     const btnHand = document.getElementById('btnHand');
     const btnArchive = document.getElementById('btnArchive');
     const archiveDrawer = document.getElementById('archiveDrawer');
     const archiveList = document.getElementById('archiveList');
+    const keyBox = document.getElementById('keyBox');
+    const geminiKeyInput = document.getElementById('geminiKeyInput');
+
+    let geminiKey = '';
+    try { geminiKey = localStorage.getItem('stark_gemini_key') || ''; } catch (e) {}
+    if (geminiKeyInput && geminiKey) geminiKeyInput.value = geminiKey;
+
+    function showResultCard({ eyebrow, title, desc, badge, isHit, wikiUrl, searchQuery }) {
+      resEyebrow.textContent = eyebrow || 'SCAN';
+      resEyebrow.style.color = isHit ? '#4ade80' : '#facc15';
+      resTitle.textContent = title || '–';
+      resDesc.textContent = desc || '';
+      resBadge.textContent = badge || '';
+      resBadge.style.display = badge ? '' : 'none';
+      if (resLinks) {
+        const q = searchQuery || title || '';
+        const gLink = q ? `<a href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Google ↗</a>` : '';
+        const wLink = wikiUrl ? `<a href="${wikiUrl}" target="_blank" rel="noopener">Wikipedia ↗</a>` : '';
+        resLinks.innerHTML = wLink + gLink;
+      }
+      resultCard.classList.toggle('hit', Boolean(isHit));
+      resultCard.classList.add('show');
+    }
 
     let toastTimer = null;
     function showToast(text, ms = 2000) {
@@ -404,16 +509,193 @@
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
     }
 
-    function showResultCard({ eyebrow, title, desc, badge, isHit }) {
-      resEyebrow.textContent = eyebrow || 'SCAN';
-      resEyebrow.style.color = isHit ? '#4ade80' : '#facc15';
-      resTitle.textContent = title || '–';
-      resDesc.textContent = desc || '';
-      resBadge.textContent = badge || '';
-      resBadge.style.display = badge ? '' : 'none';
-      resultCard.classList.toggle('hit', Boolean(isHit));
-      resultCard.classList.add('show');
+    // Circle-to-Scan State (Google Circle to Search Klon!)
+    let circleMode = false;
+    let isDrawingLasso = false;
+    let lassoPoints = []; // [{ x, y }]
+    let lockedCircleBox = null; // { x, y, w, h, until }
+
+    async function toggleCircleMode() {
+      if (!circleMode && !camActive) {
+        await toggleCamera();
+        if (!camActive) return;
+      }
+      circleMode = !circleMode;
+      document.body.classList.toggle('circle-mode', circleMode);
+      btnCircle.classList.toggle('active', circleMode);
+      if (circleMode) {
+        archiveDrawer.classList.remove('open');
+        showToast('⭕ Objekt mit dem Finger einkreisen!', 2600);
+      } else {
+        lassoPoints = [];
+        isDrawingLasso = false;
+      }
     }
+
+    function cropScreenBoxFromVideo(box) {
+      const vw = camVideo.videoWidth;
+      const vh = camVideo.videoHeight;
+      if (!vw || !vh) return null;
+      const viewW = window.innerWidth;
+      const viewH = window.innerHeight;
+      const scale = Math.max(viewW / vw, viewH / vh);
+      const offX = (viewW - vw * scale) * 0.5;
+      const offY = (viewH - vh * scale) * 0.5;
+
+      const sx = Math.max(0, (box.x - offX) / scale);
+      const sy = Math.max(0, (box.y - offY) / scale);
+      const sw = Math.min(vw - sx, Math.max(24, box.w / scale));
+      const sh = Math.min(vh - sy, Math.max(24, box.h / scale));
+
+      const maxDim = 640;
+      const r = Math.min(1, maxDim / Math.max(sw, sh));
+      const c = document.createElement('canvas');
+      c.width = Math.max(64, Math.round(sw * r));
+      c.height = Math.max(64, Math.round(sh * r));
+      c.getContext('2d').drawImage(camVideo, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    // Gemini Vision API (optional, nutzt lokalen User-Key aus ⚙️ in der DB)
+    async function analyzeCropWithGemini(cropCanvas) {
+      if (!geminiKey) return null;
+      const base64 = cropCanvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const prompt = 'Identifiziere das eingekreiste Objekt auf diesem Foto so genau wie möglich (Marke/Modell falls erkennbar, sonst genaue Kategorie). Antworte NUR als valides JSON ohne Markdown: {"name":"Kurzer Name auf Deutsch","desc":"1-2 präzise Sätze auf Deutsch was es ist und wofür es genutzt wird","wiki":"Passender deutscher Wikipedia-Titel oder leer","confidence":92}';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: 'image/jpeg', data: base64 } }
+            ]
+          }]
+        })
+      });
+      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+      const json = await res.json();
+      const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = raw.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (!parsed || !parsed.name) return null;
+      return parsed;
+    }
+
+    async function runCircleScan(box) {
+      lockedCircleBox = { ...box, until: performance.now() + 2600 };
+      const cropCanvas = cropScreenBoxFromVideo(box);
+      if (!cropCanvas) return;
+      const thumbUrl = cropCanvas.toDataURL('image/jpeg', 0.78);
+      navigator.vibrate?.(35);
+      showResultCard({ eyebrow: '⭕ ANALYSIERE…', title: 'Kreis-Scan läuft…', desc: 'Gleiche Ausschnitt ab…', badge: 'KI', isHit: false });
+
+      // 1. Wenn Gemini Key vorhanden -> echte Google-Lens-artige Erkennung!
+      if (geminiKey) {
+        try {
+          const gRes = await analyzeCropWithGemini(cropCanvas);
+          if (gRes) {
+            const conf = Math.min(99, Math.max(50, Math.round(Number(gRes.confidence) || 90)));
+            const wikiTitle = gRes.wiki || gRes.name;
+            const wikiInfo = await lookupObjectOnline(wikiTitle);
+            const record = {
+              id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              label: gRes.name,
+              score: conf,
+              time: new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+              ts: Date.now(),
+              source: 'Circle + Gemini',
+              thumb: thumbUrl,
+              extract: gRes.desc || (wikiInfo ? wikiInfo.extract : ''),
+              url: wikiInfo ? wikiInfo.url : `https://www.google.com/search?q=${encodeURIComponent(gRes.name)}`
+            };
+            scanArchive.unshift(record);
+            renderArchive();
+            await saveObjectToDB(record);
+            showResultCard({
+              eyebrow: '⭕ CIRCLE MATCH (GEMINI)',
+              title: record.label,
+              desc: record.extract,
+              badge: `${conf}%`,
+              isHit: true,
+              wikiUrl: wikiInfo ? wikiInfo.url : '',
+              searchQuery: record.label
+            });
+            return;
+          }
+        } catch (err) {
+          console.warn('Gemini Fallback:', err);
+          showToast('Gemini Key prüfen – nutze lokalen Scan', 2200);
+        }
+      }
+
+      // 2. Sofort-Fallback ohne Key: COCO-SSD direkt auf den eingekreisten Ausschnitt!
+      if (!cocoModel && !aiLoading) await loadCOCOSSD();
+      if (cocoModel) {
+        try {
+          const preds = (await cocoModel.detect(cropCanvas, 4)).filter((p) => p.score >= 0.18);
+          const best = preds.sort((a, b) => b.score - a.score)[0];
+          if (best) {
+            const label = DE_LABELS[best.class] || best.class;
+            const wikiKey = WIKI_TITLES[best.class] || label;
+            const score = Math.round(best.score * 100);
+            await saveAndLookup(label, score, 'Circle-Scan', wikiKey, thumbUrl);
+            return;
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      showResultCard({
+        eyebrow: '⭕ KEIN TREFFER',
+        title: 'Unbekanntes Objekt',
+        desc: 'Für exakte Erkennung (Marken/Modelle/Teile) unter 🗂 → ⚙️ einen kostenlosen Gemini Key eintragen.',
+        badge: '',
+        isHit: false,
+        searchQuery: ''
+      });
+    }
+
+    // Lasso Touch/Mouse Events direkt auf #overlayCanvas
+    overlayCanvas.addEventListener('pointerdown', (e) => {
+      if (!circleMode || !camActive) return;
+      isDrawingLasso = true;
+      lassoPoints = [{ x: e.clientX, y: e.clientY }];
+      resultCard.classList.remove('show');
+    });
+    overlayCanvas.addEventListener('pointermove', (e) => {
+      if (!isDrawingLasso) return;
+      const last = lassoPoints[lassoPoints.length - 1];
+      if (!last || Math.hypot(e.clientX - last.x, e.clientY - last.y) > 4) {
+        lassoPoints.push({ x: e.clientX, y: e.clientY });
+      }
+    });
+    const finishLasso = () => {
+      if (!isDrawingLasso) return;
+      isDrawingLasso = false;
+      if (lassoPoints.length >= 6) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of lassoPoints) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const pad = 12;
+        const box = {
+          x: Math.max(0, minX - pad),
+          y: Math.max(0, minY - pad),
+          w: Math.min(window.innerWidth - Math.max(0, minX - pad), (maxX - minX) + pad * 2),
+          h: Math.min(window.innerHeight - Math.max(0, minY - pad), (maxY - minY) + pad * 2)
+        };
+        if (box.w > 28 && box.h > 28) {
+          runCircleScan(box);
+        }
+      }
+      lassoPoints = [];
+    };
+    overlayCanvas.addEventListener('pointerup', finishLasso);
+    overlayCanvas.addEventListener('pointercancel', finishLasso);
 
     document.getElementById('resClose').addEventListener('click', () => {
       resultCard.classList.remove('show');
@@ -559,7 +841,8 @@
       try {
         await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
         await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
-        cocoModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        // Deutlich genaueres MobileNet-v2-Backbone (statt lite) für bessere Live-Erkennung!
+        cocoModel = await window.cocoSsd.load({ base: 'mobilenet_v2' });
         dotAI.className = 'dot ok';
       } catch (err) {
         dotAI.className = 'dot';
@@ -791,30 +1074,52 @@
       }
     }
 
-    async function saveAndLookup(label, score, source = 'KI-Scan') {
+    async function saveAndLookup(label, score, source = 'KI-Scan', wikiOverride = '', customThumb = '') {
       const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const record = {
         id, label, score, time, ts: Date.now(), source,
-        thumb: captureCameraThumb(), extract: 'Gleiche online ab…', url: ''
+        thumb: customThumb || captureCameraThumb(), extract: 'Gleiche online ab…', url: ''
       };
       scanArchive.unshift(record);
       renderArchive();
-      showResultCard({ eyebrow: source === 'Online-Suche' ? 'ONLINE' : 'MATCH LOCKED', title: label, desc: 'Suche Details…', badge: `${score}%`, isHit: true });
+      showResultCard({ eyebrow: source === 'Online-Suche' ? 'ONLINE' : 'MATCH LOCKED', title: label, desc: 'Suche Details…', badge: `${score}%`, isHit: true, searchQuery: label });
 
-      const info = await lookupObjectOnline(label);
+      const queryKey = wikiOverride || label;
+      const info = await lookupObjectOnline(queryKey);
       if (info) {
         record.label = info.title || label;
         record.extract = info.extract;
         record.url = info.url;
         if (!record.thumb && info.thumb) record.thumb = info.thumb;
-        showResultCard({ eyebrow: '✓ MATCH LOCKED', title: record.label, desc: info.extract, badge: `${score}%`, isHit: true });
+        showResultCard({ eyebrow: '✓ MATCH LOCKED', title: record.label, desc: info.extract, badge: `${score}%`, isHit: true, wikiUrl: info.url, searchQuery: record.label });
       } else {
         record.extract = source === 'Online-Suche' ? 'Kein Wikipedia-Treffer.' : 'In Datenbank gespeichert.';
-        showResultCard({ eyebrow: '✓ GESPEICHERT', title: label, desc: record.extract, badge: `${score}%`, isHit: true });
+        showResultCard({ eyebrow: '✓ GESPEICHERT', title: label, desc: record.extract, badge: `${score}%`, isHit: true, searchQuery: label });
       }
       await saveObjectToDB(record);
       renderArchive();
+    }
+
+    // Zeitliches Voting während eines Scans (sammelt mehrere Frames statt 1 wackeligen!)
+    let scanVotes = {}; // class -> { count, maxScore, sumScore }
+
+    function captureCenterScanCanvas() {
+      const vw = camVideo.videoWidth;
+      const vh = camVideo.videoHeight;
+      if (!vw || !vh) return null;
+      const cropFrac = 0.72;
+      const sw = vw * cropFrac;
+      const sh = vh * cropFrac;
+      const sx = (vw - sw) * 0.5;
+      const sy = (vh - sh) * 0.5;
+      const maxDim = 640;
+      const r = Math.min(1, maxDim / Math.max(sw, sh));
+      const c = document.createElement('canvas');
+      c.width = Math.max(128, Math.round(sw * r));
+      c.height = Math.max(128, Math.round(sh * r));
+      c.getContext('2d').drawImage(camVideo, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return c;
     }
 
     function startScan(src = 'Button') {
@@ -828,9 +1133,94 @@
       scanning = true;
       scanProgress = 0;
       scanPoints = 0;
+      scanVotes = {};
       navigator.vibrate?.(30);
       showToast(`🔍 Scanne… (${src})`, 1400);
       if (!cocoModel && !aiLoading) loadCOCOSSD();
+    }
+
+    async function finishSmartAutoScan() {
+      const centerCanvas = captureCenterScanCanvas();
+
+      // 1. Wenn Gemini Key hinterlegt -> automatische Pro-Erkennung direkt vom Kamerabild!
+      if (geminiKey && centerCanvas) {
+        showResultCard({ eyebrow: 'KI-ANALYSE…', title: 'Identifiziere Objekt…', desc: 'Präzise Bild-Erkennung läuft…', badge: 'PRO', isHit: false });
+        try {
+          const gRes = await analyzeCropWithGemini(centerCanvas);
+          if (gRes) {
+            const conf = Math.min(99, Math.max(55, Math.round(Number(gRes.confidence) || 92)));
+            const wikiTitle = gRes.wiki || gRes.name;
+            const wikiInfo = await lookupObjectOnline(wikiTitle);
+            const record = {
+              id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              label: gRes.name,
+              score: conf,
+              time: new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+              ts: Date.now(),
+              source: 'Gemini Auto-Scan',
+              thumb: centerCanvas.toDataURL('image/jpeg', 0.78),
+              extract: gRes.desc || (wikiInfo ? wikiInfo.extract : ''),
+              url: wikiInfo ? wikiInfo.url : `https://www.google.com/search?q=${encodeURIComponent(gRes.name)}`
+            };
+            scanArchive.unshift(record);
+            renderArchive();
+            await saveObjectToDB(record);
+            showResultCard({
+              eyebrow: '✓ AUTO-MATCH (PRO)',
+              title: record.label,
+              desc: record.extract,
+              badge: `${conf}%`,
+              isHit: true,
+              wikiUrl: wikiInfo ? wikiInfo.url : '',
+              searchQuery: record.label
+            });
+            return;
+          }
+        } catch (err) {
+          console.warn('Gemini Fallback:', err);
+        }
+      }
+
+      // 2. Ohne Key: Multi-Frame Voting + zusätzlicher Center-Crop Scan mit MobileNet v2!
+      if (cocoModel && centerCanvas) {
+        try {
+          const centerPreds = (await cocoModel.detect(centerCanvas, 4)).filter((p) => p.score >= 0.22);
+          for (const p of centerPreds) {
+            const v = scanVotes[p.class] || { count: 0, maxScore: 0, sumScore: 0 };
+            v.count += 1.5; // Mitte zählt stärker!
+            v.maxScore = Math.max(v.maxScore, p.score);
+            v.sumScore += p.score * 1.5;
+            scanVotes[p.class] = v;
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      let bestClass = null;
+      let bestWeight = 0;
+      let bestScore = 0;
+      for (const [cls, v] of Object.entries(scanVotes)) {
+        const w = v.sumScore + v.count * 0.15;
+        if (w > bestWeight) {
+          bestWeight = w;
+          bestClass = cls;
+          bestScore = v.maxScore;
+        }
+      }
+
+      if (bestClass) {
+        const label = DE_LABELS[bestClass] || bestClass;
+        const wikiKey = WIKI_TITLES[bestClass] || label;
+        const score = Math.round(bestScore * 100);
+        await saveAndLookup(label, score, 'Auto-Scan', wikiKey);
+      } else {
+        showResultCard({
+          eyebrow: 'KEIN TREFFER',
+          title: 'Nicht sicher erkannt',
+          desc: 'Näher ranhalten — oder für Pro-Erkennung unter 🗂 → ⚙️ Gemini Key eintragen.',
+          badge: '',
+          isHit: false
+        });
+      }
     }
 
     // =========================================================================
@@ -934,11 +1324,20 @@
       detectDualMarkers(now);
 
       // Live-KI-Erkennung im Hintergrund (niedrige Schwelle 0.22 -> erkennt auch Modellautos!)
-      if (cocoModel && camActive && !aiBusy && (now - lastAICall) > (scanning ? 260 : 650)) {
+      if (cocoModel && camActive && !aiBusy && (now - lastAICall) > (scanning ? 220 : 600)) {
         aiBusy = true;
         lastAICall = now;
         cocoModel.detect(camVideo, 5).then((preds) => {
           aiPredictions = (preds || []).filter((p) => p.score >= 0.22);
+          if (scanning) {
+            for (const p of aiPredictions) {
+              const v = scanVotes[p.class] || { count: 0, maxScore: 0, sumScore: 0 };
+              v.count += 1;
+              v.maxScore = Math.max(v.maxScore, p.score);
+              v.sumScore += p.score;
+              scanVotes[p.class] = v;
+            }
+          }
         }).catch(() => {}).finally(() => { aiBusy = false; });
       }
 
@@ -969,21 +1368,26 @@
 
         if (scanProgress >= 1) {
           scanning = false;
-          const best = [...aiPredictions].sort((a, b) => b.score - a.score)[0];
-          if (best) {
-            const label = DE_LABELS[best.class] || best.class;
-            const score = Math.round(best.score * 100);
-            saveAndLookup(label, score, 'KI-Scan');
-          } else {
-            showResultCard({
-              eyebrow: 'KEIN TREFFER',
-              title: 'Nicht sicher erkannt',
-              desc: 'Näher ranhalten, besser ausleuchten oder Namen in 🗂 DB eingeben.',
-              badge: '',
-              isHit: false
-            });
-          }
+          finishSmartAutoScan();
         }
+      }
+
+      // Circle-to-Scan Lasso-Spur & leuchtende Ziel-Box
+      if (lassoPoints.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        lassoPoints.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (lockedCircleBox && now < lockedCircleBox.until) {
+        drawCornerBrackets(lockedCircleBox.x, lockedCircleBox.y, lockedCircleBox.w, lockedCircleBox.h, '#facc15', 20, 3.5);
       }
 
       // Echte Live-Bounding-Boxen um erkannte Objekte (dünn & edel!)
@@ -1057,10 +1461,177 @@
       requestAnimationFrame(loop);
     }
 
+    // =========================================================================
+    // 7. J.A.R.V.I.S. SPRACHASSISTENT (STIMME REIN + KAMERA + GEMINI + STIMME RAUS)
+    // =========================================================================
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    let jarvisRec = null;
+    let jarvisListening = false;
+    let jarvisHistory = []; // Merkt sich die letzten Gesprächs-Turns
+
+    function jarvisSpeak(text) {
+      if (!('speechSynthesis' in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'de-DE';
+        u.rate = 1.06;
+        u.pitch = 0.94;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const deVoice = voices.find((v) => /de/i.test(v.lang) && /male|markus|stefan|google deutsch/i.test(v.name))
+          || voices.find((v) => /de/i.test(v.lang));
+        if (deVoice) u.voice = deVoice;
+        u.onstart = () => btnJarvis.classList.add('speaking');
+        u.onend = () => btnJarvis.classList.remove('speaking');
+        u.onerror = () => btnJarvis.classList.remove('speaking');
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* ignore */ }
+    }
+
+    async function handleJarvisQuery(transcript) {
+      const text = (transcript || '').trim();
+      if (!text) return;
+      const lower = text.toLowerCase();
+
+      // Lokale Schnellbefehle (funktionieren sofort & sogar ohne API-Key!)
+      if (/\b(studio|cad|baugruppe)\b/.test(lower) && /\b(öffne|oeffne|zurück|zurueck|geh|starte)\b/.test(lower)) {
+        jarvisSpeak('Öffne das CAD AR Studio.');
+        setTimeout(() => { window.location.href = './index.html'; }, 800);
+        return;
+      }
+      if (/\b(datenbank|archiv|liste)\b/.test(lower)) {
+        archiveDrawer.classList.add('open');
+        jarvisSpeak(`Die Datenbank hat ${scanArchive.length} Einträge.`);
+        return;
+      }
+      if (/\b(schließ|schliess|zu|stopp|halt|ruhe)\b/.test(lower) && lower.length < 22) {
+        archiveDrawer.classList.remove('open');
+        resultCard.classList.remove('show');
+        window.speechSynthesis?.cancel();
+        btnJarvis.classList.remove('speaking');
+        return;
+      }
+      if (/\b(hand|handtracking)\b/.test(lower)) {
+        toggleHandTracking();
+        jarvisSpeak('Hand-Tracking umgeschaltet.');
+        return;
+      }
+
+      // Mit Gemini Key -> echtes multimodales J.A.R.V.I.S.-Sehen & Antworten!
+      if (geminiKey) {
+        showResultCard({ eyebrow: 'J.A.R.V.I.S. • DENKT…', title: `"${text}"`, desc: 'Analysiere Kamerabild…', badge: 'AI', isHit: false });
+        try {
+          const parts = [];
+          const sysPrompt = 'Du bist J.A.R.V.I.S., der ruhige, präzise, leicht trockene deutsche KI-Assistent für das Stark Lab (CAD, 3D-Druck, Elektronik & Alltag). Antworte IMMER kurz (maximal 2 Sätze, gesprochener Stil, ohne Markdown/Sternchen), direkt auf Deutsch.';
+          const historyText = jarvisHistory.slice(-4).map((h) => `User: ${h.q}\nJarvis: ${h.a}`).join('\n');
+          parts.push({ text: `${sysPrompt}\n${historyText ? 'Verlauf:\n' + historyText + '\n' : ''}Nutzer sagt: "${text}"` });
+
+          if (camActive && camVideo.videoWidth) {
+            const frameCanvas = captureCenterScanCanvas();
+            if (frameCanvas) {
+              const b64 = frameCanvas.toDataURL('image/jpeg', 0.82).split(',')[1];
+              parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64 } });
+            }
+          }
+
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts }] })
+            }
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const answer = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/\*+/g, '').trim();
+          if (answer) {
+            jarvisHistory.push({ q: text, a: answer });
+            if (jarvisHistory.length > 6) jarvisHistory.shift();
+            showResultCard({ eyebrow: '🎙️ J.A.R.V.I.S.', title: `"${text}"`, desc: answer, badge: 'LIVE', isHit: true, searchQuery: text });
+            jarvisSpeak(answer);
+            return;
+          }
+        } catch (err) {
+          console.warn('Jarvis API Fehler:', err);
+          showToast('Gemini Key prüfen – nutze lokalen Scan', 2400);
+        }
+      }
+
+      // Ohne API-Key: automatischer Smart-Scan + Sprachausgabe!
+      if (!camActive) await toggleCamera();
+      jarvisSpeak('Ich scanne das Objekt vor dir.');
+      startScan('Jarvis');
+      setTimeout(() => {
+        const latest = scanArchive[0];
+        if (latest && (Date.now() - latest.ts) < 5000) {
+          jarvisSpeak(`Das sieht nach ${latest.label} aus. Zu ${latest.score} Prozent sicher.`);
+        }
+      }, 2400);
+    }
+
+    async function toggleJarvis() {
+      // Wenn Jarvis gerade spricht -> sofort stumm schalten
+      if (window.speechSynthesis && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btnJarvis.classList.remove('speaking');
+        return;
+      }
+      if (jarvisListening && jarvisRec) {
+        try { jarvisRec.stop(); } catch (e) {}
+        return;
+      }
+      if (!SpeechRec) {
+        showToast('Spracherkennung wird in diesem Browser nicht unterstützt (nutze Chrome).', 3200);
+        return;
+      }
+      if (!camActive) {
+        await toggleCamera();
+      }
+      try {
+        jarvisRec = new SpeechRec();
+        jarvisRec.lang = 'de-DE';
+        jarvisRec.interimResults = false;
+        jarvisRec.maxAlternatives = 1;
+        jarvisRec.onstart = () => {
+          jarvisListening = true;
+          btnJarvis.classList.add('listening');
+          showToast('🎙️ Ich höre zu…', 3500);
+          navigator.vibrate?.(25);
+        };
+        jarvisRec.onresult = (e) => {
+          const spoken = e.results?.[0]?.[0]?.transcript || '';
+          if (spoken) handleJarvisQuery(spoken);
+        };
+        jarvisRec.onerror = (e) => {
+          if (e.error === 'not-allowed') showToast('Mikrofon blockiert! Berechtigung in Chrome erlauben.', 3400);
+          else if (e.error !== 'no-speech') showToast(`Sprachfehler: ${e.error}`, 2400);
+        };
+        jarvisRec.onend = () => {
+          jarvisListening = false;
+          btnJarvis.classList.remove('listening');
+        };
+        jarvisRec.start();
+      } catch (e) {
+        jarvisListening = false;
+        btnJarvis.classList.remove('listening');
+      }
+    }
+
     // Events
     btnStartCam.addEventListener('click', toggleCamera);
     btnScan.addEventListener('click', () => startScan('Touch'));
+    btnJarvis.addEventListener('click', toggleJarvis);
     btnHand.addEventListener('click', toggleHandTracking);
+    document.getElementById('btnToggleKey').addEventListener('click', () => {
+      keyBox.style.display = keyBox.style.display === 'none' ? 'flex' : 'none';
+    });
+    document.getElementById('btnSaveGeminiKey').addEventListener('click', () => {
+      geminiKey = (geminiKeyInput.value || '').trim();
+      try { localStorage.setItem('stark_gemini_key', geminiKey); } catch (e) {}
+      keyBox.style.display = 'none';
+      showToast(geminiKey ? '✓ Gemini Vision Key lokal gespeichert!' : 'Gemini Key entfernt', 2400);
+    });
     btnArchive.addEventListener('click', () => {
       resultCard.classList.remove('show');
       archiveDrawer.classList.toggle('open');
