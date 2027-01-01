@@ -1469,18 +1469,51 @@
     let jarvisListening = false;
     let jarvisHistory = []; // Merkt sich die letzten Gesprächs-Turns
 
+    let cachedJarvisVoice = null;
+    function pickMaleGermanVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const deVoices = voices.filter((v) => /^de([-_]|$)/i.test(v.lang));
+      if (deVoices.length === 0) return null;
+
+      // Bekannte männliche Stimmen (Android Google TTS, Windows, Apple) bevorzugen,
+      // bekannte weibliche Stimmen abwerten.
+      const maleHints = /markus|stefan|martin|conrad|killian|daniel|felix|jonas|paul|klaus|hans|yannick|viktor|sebastian|florian|male|mann|de-de-x-deg|de-de-x-nfh|de-de-x-dea|de-de-x-dec/i;
+      const femaleHints = /anna|helena|katja|hedda|petra|sabine|sarah|marlene|vicki|amala|gisela|claire|female|frau|weiblich|de-de-x-deb|de-de-x-def/i;
+
+      let best = null;
+      let bestScore = -999;
+      for (const v of deVoices) {
+        const hay = `${v.name} ${v.voiceURI}`;
+        let score = 0;
+        if (maleHints.test(hay)) score += 100;
+        if (femaleHints.test(hay)) score -= 80;
+        if (/de[-_]de/i.test(v.lang)) score += 10;
+        if (v.localService) score += 2;
+        if (score > bestScore) { bestScore = score; best = v; }
+      }
+      return best || deVoices[0];
+    }
+
+    if ('speechSynthesis' in window) {
+      cachedJarvisVoice = pickMaleGermanVoice();
+      window.speechSynthesis.onvoiceschanged = () => {
+        cachedJarvisVoice = pickMaleGermanVoice();
+      };
+    }
+
     function jarvisSpeak(text) {
       if (!('speechSynthesis' in window) || !text) return;
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'de-DE';
-        u.rate = 1.06;
-        u.pitch = 0.94;
-        const voices = window.speechSynthesis.getVoices() || [];
-        const deVoice = voices.find((v) => /de/i.test(v.lang) && /male|markus|stefan|google deutsch/i.test(v.name))
-          || voices.find((v) => /de/i.test(v.lang));
-        if (deVoice) u.voice = deVoice;
+        const voice = cachedJarvisVoice || pickMaleGermanVoice();
+        if (voice) u.voice = voice;
+        // Tieferer, ruhigerer J.A.R.V.I.S.-Klang (extra tief falls Gerät nur 1 Standardstimme hat)
+        const isKnownMale = voice && /markus|stefan|martin|conrad|killian|daniel|felix|jonas|paul|klaus|hans|yannick|viktor|sebastian|florian|male|de-de-x-deg|de-de-x-nfh/i.test(`${voice.name} ${voice.voiceURI}`);
+        u.pitch = isKnownMale ? 0.90 : 0.72;
+        u.rate = 1.02;
         u.onstart = () => btnJarvis.classList.add('speaking');
         u.onend = () => btnJarvis.classList.remove('speaking');
         u.onerror = () => btnJarvis.classList.remove('speaking');
