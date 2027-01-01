@@ -452,6 +452,38 @@
     // =========================================================================
     // 1. KAMERA STARTEN
     // =========================================================================
+    async function openCameraWithFallback() {
+      const attempts = [
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: 'environment' }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) throw err;
+        }
+      }
+      throw lastErr || new Error('Unbekannter Kamerafehler');
+    }
+
+    function formatCameraError(err) {
+      const name = (err && err.name) || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        return 'Kamera blockiert! In Chrome oben auf das Symbol neben der URL tippen → Berechtigungen → Kamera → Zulassen.';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'Kamera wird gerade von einem anderen Tab oder einer App benutzt. Kurz schließen & nochmal tippen!';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'Keine Kamera auf diesem Gerät gefunden.';
+      }
+      return `Kamera-Fehler (${name || 'Fehler'}): ${(err && err.message) || err}`;
+    }
+
     async function toggleCamera() {
       if (camActive) {
         if (camStream) camStream.getTracks().forEach((t) => t.stop());
@@ -463,18 +495,14 @@
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('Kamera benötigt HTTPS oder localhost!', 3200);
+        showToast('Kamera benötigt HTTPS in Chrome oder Safari!', 4000);
         return;
       }
       try {
-        camStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        });
+        camVideo.setAttribute('playsinline', '');
+        camVideo.setAttribute('webkit-playsinline', '');
+        camVideo.muted = true;
+        camStream = await openCameraWithFallback();
         camVideo.srcObject = camStream;
         await camVideo.play();
         camActive = true;
@@ -483,7 +511,8 @@
         showToast('Halte dein AR-Prop (ID 0 + ID 1) ins Bild!', 2600);
         loadCOCOSSD(); // KI im Hintergrund vorladen
       } catch (e) {
-        showToast('Kamerazugriff verweigert.', 2800);
+        console.error('Kamera Fehler:', e);
+        showToast(formatCameraError(e), 5200);
       }
     }
 

@@ -4006,21 +4006,49 @@
       syncMobileUI();
     }
 
+    async function openCameraWithFallback() {
+      const attempts = [
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: 'environment' }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) throw err;
+        }
+      }
+      throw lastErr || new Error('Unbekannter Kamerafehler');
+    }
+
+    function formatCameraError(err) {
+      const name = (err && err.name) || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        return 'Kamera blockiert! In Chrome oben auf das Symbol neben der URL tippen → Berechtigungen → Kamera → Zulassen.';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'Kamera wird gerade von einem anderen Tab oder einer App benutzt. Kurz schließen & nochmal tippen!';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'Keine Kamera auf diesem Gerät gefunden.';
+      }
+      return `Kamera-Fehler (${name || 'Fehler'}): ${(err && err.message) || err}`;
+    }
+
     async function startLiveCameraStream() {
       if (liveCameraActive && liveCameraStream) return true;
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showMobileToast(`Kamera braucht HTTPS (${window.location.origin}) oder localhost!`, 3500);
+        showMobileToast(`Kamera braucht HTTPS (${window.location.origin}) in Chrome oder Safari!`, 4200);
         return false;
       }
       try {
-        liveCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        });
+        cameraVideoEl.setAttribute('playsinline', '');
+        cameraVideoEl.setAttribute('webkit-playsinline', '');
+        cameraVideoEl.muted = true;
+        liveCameraStream = await openCameraWithFallback();
         cameraVideoEl.srcObject = liveCameraStream;
         await cameraVideoEl.play();
         liveCameraActive = true;
@@ -4028,7 +4056,7 @@
         return true;
       } catch (err) {
         console.error('Kamera Fehler:', err);
-        showMobileToast('Kamerazugriff verweigert oder keine Kamera gefunden.', 3200);
+        showMobileToast(formatCameraError(err), 5200);
         return false;
       }
     }
