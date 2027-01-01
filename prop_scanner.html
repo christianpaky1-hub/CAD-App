@@ -1243,6 +1243,222 @@
       };
     }
 
+    // Hologramm-Tablet Pose (vogel.dev Style: Position fest am Prop + extra ruhige Rotation!)
+    const holoPose = { x: 0, y: 0, angle: 0, span: 180, active: false, lastSeen: 0, rangeMM: 260 };
+    let holoFoldOpen = true;
+    let holoFoldT = 1;
+
+    function drawRoundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawPropHologram(now, dt) {
+      const visible = holoPose.active && (now - holoPose.lastSeen) < 850;
+      if (!visible) return;
+
+      // Sanfte Falt-Animation (klappt beim Tippen auf ID 1 zusammen & wieder auf!)
+      holoFoldT += ((holoFoldOpen ? 1 : 0) - holoFoldT) * Math.min(1, dt * 8.5);
+      const t = holoFoldT;
+
+      // Basis-Dimensionen exakt proportional zum realen Abstand zwischen ID 0 & ID 1 (88 mm)
+      const fullW = Math.max(220, Math.min(440, holoPose.span * 2.15));
+      const fullH = fullW * 0.50;
+      const curW = fullW * (0.28 + 0.72 * t);
+      const curH = Math.max(16, fullH * (0.09 + 0.91 * t));
+      const liftY = -(holoPose.span * 0.34 + curH * 0.5 + 16);
+
+      ctx.save();
+      ctx.translate(holoPose.x, holoPose.y);
+      ctx.rotate(holoPose.angle);
+
+      // Leuchtende Anker-Strahlen von den beiden gedruckten Marker-Mitten hoch ins Hologramm
+      const halfSpan = holoPose.span * 0.5;
+      ctx.strokeStyle = scanning ? 'rgba(250, 204, 21, 0.75)' : 'rgba(56, 189, 248, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-halfSpan, 0); ctx.lineTo(-curW * 0.36, liftY + curH * 0.5);
+      ctx.moveTo(halfSpan, 0);  ctx.lineTo(curW * 0.36, liftY + curH * 0.5);
+      ctx.stroke();
+
+      // Winzige leuchtende Anker-Punkte auf den Markern
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(-halfSpan, 0, 3.5, 0, Math.PI * 2);
+      ctx.arc(halfSpan, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const px = -curW / 2;
+      const py = liftY - curH / 2;
+
+      if (t < 0.22) {
+        // Eingeklappte schlanke Energie-Leiste direkt über dem Prop
+        drawRoundRect(px, py, curW, curH, 6);
+        ctx.fillStyle = 'rgba(6, 22, 40, 0.86)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
+        ctx.stroke();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('STARK LAB • ID 1 = ÖFFNEN', 0, liftY);
+        ctx.restore();
+        return;
+      }
+
+      // Zwei edle transluzente Hologramm-Flügel (wie vogel.dev!)
+      const gap = 8;
+      const wingW = (curW - gap) * 0.44;
+      const rightW = (curW - gap) * 0.56;
+      const lx = px;
+      const rx = px + wingW + gap;
+      const accent = scanning ? '#facc15' : '#38bdf8';
+
+      // --- LINKER FLÜGEL: UHR & TELEMETRIE ---
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 1.15);
+      drawRoundRect(lx, py, wingW, curH, 12);
+      ctx.fillStyle = 'rgba(4, 14, 28, 0.72)';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = scanning ? 'rgba(250, 204, 21, 0.85)' : 'rgba(56, 189, 248, 0.88)';
+      ctx.stroke();
+
+      // Feine Eck-Akzente
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(lx + 10, py); ctx.lineTo(lx + 34, py);
+      ctx.moveTo(lx + wingW - 34, py + curH); ctx.lineTo(lx + wingW - 10, py + curH);
+      ctx.stroke();
+
+      const nowDate = new Date();
+      const clockStr = nowDate.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      const secStr = String(nowDate.getSeconds()).padStart(2, '0');
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('● STARK LAB', lx + 11, py + 9);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.round(Math.max(15, curH * 0.19))}px system-ui, sans-serif`;
+      ctx.fillText(clockStr, lx + 11, py + 24);
+      const cw = ctx.measureText(clockStr).width;
+      ctx.fillStyle = '#facc15';
+      ctx.font = `700 ${Math.round(Math.max(10, curH * 0.11))}px system-ui, sans-serif`;
+      ctx.fillText(secStr, lx + 14 + cw, py + 26);
+
+      // Telemetrie-Zeilen
+      const stats = [
+        ['TRACK', '6DoF LOCK'],
+        ['RANGE', `${holoPose.rangeMM} mm`],
+        ['DB', `${scanArchive.length} OBJ`]
+      ];
+      const rowStart = py + curH * 0.50;
+      const rowStep = curH * 0.155;
+      stats.forEach(([k, v], idx) => {
+        const y = rowStart + idx * rowStep;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        drawRoundRect(lx + 9, y - 3, wingW - 18, Math.max(14, rowStep - 4), 4);
+        ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 8.5px system-ui, sans-serif';
+        ctx.fillText(k, lx + 14, y + 1);
+        ctx.fillStyle = idx === 0 ? '#4ade80' : '#f8fafc';
+        ctx.textAlign = 'right';
+        ctx.fillText(v, lx + wingW - 14, y + 1);
+        ctx.textAlign = 'left';
+      });
+      ctx.restore();
+
+      // --- RECHTER FLÜGEL: LIVE SCAN / KI-OBJEKT ---
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 1.15);
+      drawRoundRect(rx, py, rightW, curH, 12);
+      ctx.fillStyle = 'rgba(4, 14, 28, 0.72)';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = scanning ? 'rgba(250, 204, 21, 0.92)' : 'rgba(56, 189, 248, 0.88)';
+      ctx.stroke();
+
+      // Header
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(scanning ? `SCANNING • ${Math.round(scanProgress * 100)}%` : '/ LIVE RECOGNITION', rx + 12, py + 9);
+
+      // Feines Radar-Kreuz
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 1;
+      const rCx = rx + rightW - 28;
+      const rCy = py + 28;
+      ctx.beginPath();
+      ctx.arc(rCx, rCy, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      const sweepA = now * 0.004;
+      ctx.moveTo(rCx, rCy);
+      ctx.lineTo(rCx + Math.cos(sweepA) * 14, rCy + Math.sin(sweepA) * 14);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      const topLive = aiPredictions && aiPredictions.length > 0
+        ? [...aiPredictions].sort((a, b) => b.score - a.score)[0]
+        : null;
+
+      if (scanning) {
+        const sy = py + 28 + ((Math.sin(now * 0.01) * 0.5 + 0.5) * (curH - 46));
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+        ctx.fillRect(rx + 10, sy - 6, rightW - 20, 12);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 13px system-ui, sans-serif';
+        ctx.fillText(`PTS: ${scanPoints.toLocaleString('de-DE')}`, rx + 12, py + curH * 0.42);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.fillText(`RANGE ${holoPose.rangeMM} mm`, rx + 12, py + curH * 0.58);
+      } else if (topLive) {
+        const liveLabel = DE_LABELS[topLive.class] || topLive.class;
+        const pct = Math.round(topLive.score * 100);
+        ctx.fillStyle = '#4ade80';
+        ctx.font = 'bold 9px system-ui, sans-serif';
+        ctx.fillText('✓ DETECTED', rx + 12, py + curH * 0.32);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(Math.max(12, curH * 0.13))}px system-ui, sans-serif`;
+        ctx.fillText(liveLabel.toUpperCase().slice(0, 18), rx + 12, py + curH * 0.44);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '800 11px system-ui, sans-serif';
+        ctx.fillText(`${pct}% MATCH`, rx + 12, py + curH * 0.63);
+      } else {
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = '700 11px system-ui, sans-serif';
+        ctx.fillText('READY TO SCAN', rx + 12, py + curH * 0.40);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 8.5px system-ui, sans-serif';
+        ctx.fillText('ID 0 = SCAN  •  ID 1 = FOLD', rx + 12, py + curH * 0.58);
+      }
+
+      // Untere Status-Zeile im rechten Flügel
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+      ctx.fillRect(rx + 12, py + curH - 22, rightW - 24, 1);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '600 8px system-ui, sans-serif';
+      ctx.fillText(geminiKey ? 'GEMINI PRO • ONLINE' : 'MOBILENET V2 • LOKAL', rx + 12, py + curH - 16);
+
+      ctx.restore();
+      ctx.restore();
+    }
+
     function detectDualMarkers(now) {
       if (!camActive || !camVideo.videoWidth) return;
       const vw = camVideo.videoWidth;
@@ -1288,15 +1504,51 @@
             if (!st.triggered && (now - st.occStart) > 180) {
               st.triggered = true;
               if (id === 0) startScan('ID 0');
-              else archiveDrawer.classList.toggle('open');
+              else {
+                holoFoldOpen = !holoFoldOpen;
+                navigator.vibrate?.(25);
+                showToast(holoFoldOpen ? '📂 Hologramm aufgeklappt' : '📁 Hologramm eingeklappt', 1300);
+              }
             }
           }
           if ((now - st.lastSeen) > 750) { st.seen = false; st.occStart = 0; st.triggered = false; }
         }
       }
 
-      dotID0.className = 'dot ' + ((now - markerState[0].lastSeen) < 400 ? 'ok' : (markerState[0].occStart ? 'warn' : ''));
-      dotID1.className = 'dot ' + ((now - markerState[1].lastSeen) < 400 ? 'ok' : (markerState[1].occStart ? 'warn' : ''));
+      const id0Ok = (now - markerState[0].lastSeen) < 420;
+      const id1Ok = (now - markerState[1].lastSeen) < 420;
+      dotID0.className = 'dot ' + (id0Ok ? 'ok' : (markerState[0].occStart ? 'warn' : ''));
+      dotID1.className = 'dot ' + (id1Ok ? 'ok' : (markerState[1].occStart ? 'warn' : ''));
+
+      // Anti-Jitter 6DoF Pose für das schwebende Hologramm-Tablet berechnen!
+      if (id0Ok && id1Ok) {
+        const p0 = markerState[0].smoothCenter;
+        const p1 = markerState[1].smoothCenter;
+        const mx = (p0.x + p1.x) * 0.5;
+        const my = (p0.y + p1.y) * 0.5;
+        const span = Math.max(40, Math.hypot(p1.x - p0.x, p1.y - p0.y));
+        const rawAng = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+
+        if (!holoPose.active) {
+          holoPose.x = mx; holoPose.y = my; holoPose.span = span; holoPose.angle = rawAng;
+          holoPose.active = true;
+        } else {
+          holoPose.x += (mx - holoPose.x) * 0.35;
+          holoPose.y += (my - holoPose.y) * 0.35;
+          holoPose.span += (span - holoPose.span) * 0.25;
+          let da = rawAng - holoPose.angle;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          holoPose.angle += da * 0.14; // Extra ruhige Rotation (wie vogel.dev!)
+        }
+        holoPose.rangeMM = Math.round(Math.max(110, Math.min(1200, 46000 / span)));
+        holoPose.lastSeen = now;
+      } else if ((id0Ok || id1Ok) && holoPose.active) {
+        // Während 1 Marker kurz vom Finger verdeckt wird, bleibt das Hologramm stehen!
+        holoPose.lastSeen = now;
+      } else if ((now - holoPose.lastSeen) > 850) {
+        holoPose.active = false;
+      }
     }
 
     function drawCornerBrackets(x, y, w, h, color, len = 24, lw = 3) {
@@ -1407,7 +1659,7 @@
         }
       }
 
-      // Erkannte ArUco-Marker dünn umranden
+      // Erkannte ArUco-Marker dünn umranden + das schwebende Hologramm-Tablet direkt drüber projizieren!
       for (const id of [0, 1]) {
         const st = markerState[id];
         if (!st.corners || (now - st.lastSeen) > 400) continue;
@@ -1418,6 +1670,7 @@
         ctx.closePath();
         ctx.stroke();
       }
+      drawPropHologram(now, dt);
 
       // MediaPipe Hand-Skelett + Finger-Klick direkt auf den echten SCAN-Button!
       if (handEnabled && mpHands && camActive && !mpBusy && camVideo.readyState >= 2) {
