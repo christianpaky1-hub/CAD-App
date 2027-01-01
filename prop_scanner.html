@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#050911" />
-  <title>Stark Lab – Dual-Prop AR Scanner &amp; Hand-Tracking</title>
+  <title>Stark Lab – AR Scanner</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -35,107 +35,154 @@
       pointer-events: none;
     }
 
-    /* Oberes Status-Panel */
+    /* Ultra-kompakte obere Status-Leiste */
     #topBar {
       position: fixed;
-      top: max(12px, env(safe-area-inset-top));
-      left: max(12px, env(safe-area-inset-left));
-      right: max(12px, env(safe-area-inset-right));
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
       z-index: 20;
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
+      align-items: center;
+      gap: 8px;
       pointer-events: none;
     }
-    .statusCard {
+    .topPill {
       pointer-events: auto;
-      background: rgba(6, 12, 22, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.55);
-      border-radius: 14px;
-      padding: 9px 13px;
-      backdrop-filter: blur(12px);
-      max-width: 280px;
-    }
-    .brand {
-      font-size: 13px;
-      font-weight: 800;
-      color: #38bdf8;
-      letter-spacing: 0.6px;
-    }
-    .statusLine {
-      font-size: 11px;
-      color: #e2e8f0;
-      margin-top: 3px;
-      line-height: 1.35;
-    }
-    .pills {
       display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin-top: 6px;
-    }
-    .pill {
-      font-size: 10px;
-      font-weight: 700;
-      padding: 2px 7px;
+      align-items: center;
+      gap: 7px;
+      background: rgba(5, 10, 18, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px 11px;
+      backdrop-filter: blur(12px);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
       color: #94a3b8;
     }
-    .pill.ok {
-      background: rgba(34, 197, 94, 0.24);
-      border-color: rgba(74, 222, 128, 0.78);
-      color: #dcfce7;
+    .dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #475569;
     }
-    .pill.warn {
-      background: rgba(250, 204, 21, 0.22);
-      border-color: rgba(250, 204, 21, 0.78);
-      color: #fef9c3;
-    }
-    .pill.scan {
-      background: rgba(14, 165, 233, 0.28);
-      border-color: rgba(125, 211, 252, 0.85);
-      color: #e0f2fe;
-    }
+    .dot.ok { color: #dcfce7; }
+    .dot.ok::before { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .dot.warn { color: #fef9c3; }
+    .dot.warn::before { background: #facc15; box-shadow: 0 0 8px #facc15; }
 
     .backBtn {
       pointer-events: auto;
       text-decoration: none;
-      background: rgba(6, 12, 22, 0.86);
-      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(5, 10, 18, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
       color: #e2e8f0;
       font-size: 12px;
       font-weight: 700;
-      padding: 8px 12px;
+      padding: 6px 12px;
       border-radius: 999px;
-      backdrop-filter: blur(10px);
+      backdrop-filter: blur(12px);
+    }
+
+    /* Schmale schwebende Ergebnis-Karte direkt über dem Dock (lässt die Kamera frei!) */
+    #resultCard {
+      position: fixed;
+      left: 50%;
+      bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
+      transform: translateX(-50%);
+      z-index: 20;
+      width: min(390px, 92vw);
+      background: rgba(5, 10, 20, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.65);
+      border-radius: 16px;
+      padding: 11px 14px;
+      backdrop-filter: blur(14px);
+      display: none;
+      gap: 10px;
+      align-items: center;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    #resultCard.show { display: flex; }
+    #resultCard.hit { border-color: rgba(74, 222, 128, 0.85); }
+    .resBody { flex: 1; min-width: 0; }
+    .resEyebrow {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      color: #4ade80;
+      text-transform: uppercase;
+    }
+    .resTitle {
+      font-size: 16px;
+      font-weight: 800;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .resDesc {
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.3;
+      margin-top: 2px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .resBadge {
+      flex-shrink: 0;
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(250, 204, 21, 0.6);
+      color: #facc15;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 8px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .resClose {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 16px;
+      padding: 2px 4px;
+      cursor: pointer;
     }
 
     /* Toast */
     #toast {
       position: fixed;
-      top: 50%;
+      top: 58px;
       left: 50%;
-      transform: translate(-50%, -50%);
+      transform: translateX(-50%);
       z-index: 25;
-      background: rgba(6, 12, 22, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.8);
+      background: rgba(5, 10, 20, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.65);
       border-radius: 999px;
-      padding: 10px 18px;
-      font-size: 13px;
+      padding: 7px 14px;
+      font-size: 11.5px;
       font-weight: 700;
       color: #f8fafc;
       pointer-events: none;
       display: none;
-      text-align: center;
-      max-width: 90vw;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      white-space: nowrap;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     #toast.show { display: block; }
 
-    /* Untere Steuerleiste */
+    /* Eine einzige schlanke Dock-Leiste unten */
     #bottomDock {
       position: fixed;
       bottom: max(14px, env(safe-area-inset-bottom));
@@ -143,217 +190,179 @@
       transform: translateX(-50%);
       z-index: 20;
       display: flex;
-      flex-direction: column;
       align-items: center;
-      gap: 8px;
-      width: min(560px, 96vw);
+      gap: 6px;
+      padding: 6px;
+      background: rgba(5, 10, 20, 0.80);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+      backdrop-filter: blur(14px);
+      max-width: 96vw;
     }
-    .row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 7px;
-      width: 100%;
-    }
-    .btn {
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(56, 189, 248, 0.65);
-      background: rgba(6, 12, 22, 0.88);
+    .dbtn {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
       color: #f8fafc;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
+      padding: 9px 12px;
+      border-radius: 999px;
       cursor: pointer;
-      backdrop-filter: blur(12px);
+      white-space: nowrap;
       transition: all 0.15s;
-      text-decoration: none;
     }
-    .btn.primary {
-      background: rgba(14, 165, 233, 0.36);
-      border-color: rgba(125, 211, 252, 0.95);
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
+    .dbtn.primary {
+      background: rgba(14, 165, 233, 0.38);
+      border-color: rgba(125, 211, 252, 0.9);
     }
-    .btn.active {
-      background: rgba(34, 197, 94, 0.38);
-      border-color: rgba(74, 222, 128, 0.95);
+    .dbtn.scan {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.72), rgba(56, 189, 248, 0.45));
+      border-color: #7dd3fc;
+      padding: 9px 16px;
     }
-    .btn.amber {
-      background: rgba(245, 158, 11, 0.28);
-      border-color: rgba(251, 191, 36, 0.88);
+    .dbtn.active {
+      background: rgba(34, 197, 94, 0.36);
+      border-color: rgba(74, 222, 128, 0.9);
     }
 
-    /* Archiv-Drawer */
+    /* Datenbank-Drawer */
     #archiveDrawer {
       position: fixed;
-      inset: auto 50% 82px auto;
       left: 50%;
+      bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
       transform: translateX(-50%);
       width: min(440px, 94vw);
-      max-height: 46vh;
-      background: rgba(6, 12, 22, 0.95);
-      border: 1px solid rgba(56, 189, 248, 0.65);
-      border-radius: 16px;
-      padding: 12px;
+      max-height: 55vh;
+      background: rgba(6, 12, 22, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 18px;
+      padding: 13px;
       z-index: 30;
       display: none;
       flex-direction: column;
-      gap: 8px;
-      backdrop-filter: blur(14px);
-      box-shadow: 0 18px 48px rgba(0,0,0,0.75);
+      gap: 9px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
     }
     #archiveDrawer.open { display: flex; }
     .archHead {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid rgba(255,255,255,0.1);
-      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 7px;
     }
-    .archHead h2 { font-size: 13.5px; color: #38bdf8; }
-    .archList {
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .archItem {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: rgba(14, 165, 233, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
+    .archHead h2 { font-size: 13px; font-weight: 800; color: #38bdf8; letter-spacing: 0.5px; }
+    .archSearchRow { display: flex; gap: 6px; }
+    .archInput {
+      flex: 1;
       border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 12.5px;
+      padding: 8px 11px;
+      outline: none;
     }
-    .archItem b { color: #f8fafc; }
+    .archInput::placeholder { color: #94a3b8; }
+    .archList { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
     .archItem {
       display: flex;
       gap: 10px;
       align-items: flex-start;
-      background: rgba(14, 165, 233, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 10px;
+      background: rgba(14, 165, 233, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 11px;
       padding: 8px 10px;
-      font-size: 12px;
     }
     .archItem img {
-      width: 48px;
-      height: 48px;
-      object-fit: cover;
-      border-radius: 7px;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      flex-shrink: 0;
-      background: #0f172a;
+      width: 46px; height: 46px; object-fit: cover; border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.4); flex-shrink: 0; background: #0f172a;
     }
     .archItemBody { flex: 1; min-width: 0; }
     .archItemBody b { color: #f8fafc; font-size: 12.5px; }
     .archItemBody p {
-      color: #cbd5e1;
-      font-size: 11px;
-      line-height: 1.35;
-      margin-top: 3px;
-      display: -webkit-box;
-      -webkit-line-clamp: 3;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
+      color: #cbd5e1; font-size: 11px; line-height: 1.35; margin-top: 2px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }
-    .archItemMeta {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 4px;
-      font-size: 10.5px;
-    }
+    .archItemMeta { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 10.5px; }
     .archItemMeta .score { color: #facc15; font-weight: 800; }
     .archItemMeta a { color: #7dd3fc; text-decoration: none; font-weight: 700; }
-    .archSearchRow { display: flex; gap: 6px; }
-    .archInput {
-      flex: 1;
-      border-radius: 9px;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      background: rgba(255, 255, 255, 0.08);
-      color: #fff;
-      font-size: 12px;
-      padding: 8px 10px;
-      outline: none;
-    }
-    .archInput::placeholder { color: #94a3b8; }
     .delMini {
-      border: 1px solid rgba(244, 63, 94, 0.6);
-      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(244, 63, 94, 0.55);
+      background: rgba(244, 63, 94, 0.12);
       color: #fda4af;
-      border-radius: 6px;
-      padding: 3px 6px;
+      border-radius: 7px;
+      padding: 4px 7px;
       font-size: 10px;
       font-weight: 700;
       cursor: pointer;
     }
   </style>
 
-  <!-- Lokale 6DoF ArUco + POSIT Engine -->
+  <!-- Lokale 6DoF ArUco Engine -->
   <script src="lib/cv.js"></script>
   <script src="lib/aruco.js"></script>
   <script src="lib/aruco_4x4_1000.js"></script>
   <script src="lib/svd.js"></script>
   <script src="lib/posit1.js"></script>
-  <!-- Supabase Cloud-Datenbank für gescannte Objekte -->
+  <!-- Supabase Cloud-Datenbank -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="supabase_config.js"></script>
 </head>
 <body>
-  <video id="camVideo" autoplay playsinline muted></video>
+  <video id="camVideo" autoplay playsinline webkit-playsinline muted></video>
   <canvas id="overlayCanvas"></canvas>
 
   <div id="topBar">
-    <div class="statusCard">
-      <div class="brand">STARK LAB • DUAL-PROP SCANNER</div>
-      <div class="statusLine" id="statusLine">
-        Starte die Kamera — halte das <b>AR-Prop (ID 0 + ID 1)</b> ins Bild.<br />
-        <b>ID 0 kurz abdecken</b> = SCAN • <b>ID 1 kurz abdecken</b> = AUFKLAPPEN
-      </div>
-      <div class="pills">
-        <span class="pill" id="pillID0">ID 0: –</span>
-        <span class="pill" id="pillID1">ID 1: –</span>
-        <span class="pill" id="pillHand">Hand: AUS</span>
-        <span class="pill" id="pillAI">KI: Lädt…</span>
-      </div>
+    <div class="topPill">
+      <span style="color:#38bdf8;font-weight:800;">STARK</span>
+      <span class="dot" id="dotID0">0</span>
+      <span class="dot" id="dotID1">1</span>
+      <span class="dot" id="dotHand">✋</span>
+      <span class="dot warn" id="dotAI">KI</span>
     </div>
     <a class="backBtn" href="./">← Studio</a>
   </div>
 
   <div id="toast"></div>
 
+  <!-- Schlanke Ergebnis-Karte (nur nach einem Scan sichtbar!) -->
+  <div id="resultCard">
+    <div class="resBody">
+      <div class="resEyebrow" id="resEyebrow">MATCH</div>
+      <div class="resTitle" id="resTitle">–</div>
+      <div class="resDesc" id="resDesc"></div>
+    </div>
+    <div class="resBadge" id="resBadge">–</div>
+    <button class="resClose" id="resClose" aria-label="Schließen">✕</button>
+  </div>
+
   <div id="archiveDrawer">
     <div class="archHead">
-      <h2>OBJEKT-DATENBANK &amp; ONLINE-ABGLEICH</h2>
-      <button class="btn" id="btnCloseArchive" style="padding:4px 10px;font-size:11px;">✕</button>
+      <h2>OBJEKT-DATENBANK</h2>
+      <button class="dbtn" id="btnCloseArchive" style="padding:4px 10px;font-size:11px;">✕</button>
     </div>
     <div class="archSearchRow">
-      <input class="archInput" id="onlineQuery" type="text" placeholder="Objekt abgleichen (z.B. Druckluftmotor, ESP32…)" />
-      <button class="btn primary" id="btnOnlineLookup" style="padding:7px 11px;font-size:11.5px;">🌐 Suchen</button>
+      <input class="archInput" id="onlineQuery" type="text" placeholder="Suchen (z.B. Druckluftmotor, Jaguar, ESP32…)" />
+      <button class="dbtn primary" id="btnOnlineLookup" style="padding:7px 12px;">🌐</button>
     </div>
     <div class="archList" id="archiveList">
-      <div style="color:#94a3b8;font-size:12px;">Noch keine Objekte gespeichert. Drücke <b>SCAN</b> oder suche oben im Internet!</div>
+      <div style="color:#94a3b8;font-size:12px;">Noch keine Objekte gespeichert.</div>
     </div>
   </div>
 
   <div id="bottomDock">
-    <div class="row">
-      <button class="btn primary" id="btnStartCam">📷 Kamera starten</button>
-      <button class="btn amber" id="btnScan">🔍 SCAN</button>
-      <button class="btn active" id="btnFold">📂 Aufklappen</button>
-      <button class="btn" id="btnHand">✋ Hand-Tracking</button>
-      <button class="btn" id="btnArchive">🗂 Archiv (0)</button>
-    </div>
+    <button class="dbtn primary" id="btnStartCam">📷</button>
+    <button class="dbtn scan" id="btnScan">🔍 SCAN</button>
+    <button class="dbtn" id="btnHand">✋</button>
+    <button class="dbtn" id="btnArchive">🗂 0</button>
   </div>
 
   <script>
-    // =========================================================================
-    // KONFIGURATION & DEUTSCHE KLASSENNAMEN FÜR DIE KI-OBJEKTERKENNUNG
-    // =========================================================================
     const DE_LABELS = {
-      person: 'Person', bicycle: 'Fahrrad', car: 'Auto', motorcycle: 'Motorrad',
+      person: 'Person', bicycle: 'Fahrrad', car: 'Auto / Modellauto', motorcycle: 'Motorrad',
+      airplane: 'Flugzeug', bus: 'Bus', train: 'Zug', truck: 'LKW', boat: 'Boot',
       bottle: 'Flasche', cup: 'Tasse / Becher', 'wine glass': 'Glas', bowl: 'Schüssel',
       fork: 'Gabel', knife: 'Messer', spoon: 'Löffel', chair: 'Stuhl', couch: 'Sofa',
       bed: 'Bett', 'dining table': 'Tisch', laptop: 'Laptop', mouse: 'Computermaus',
@@ -361,7 +370,7 @@
       book: 'Buch / Heft', clock: 'Uhr', scissors: 'Schere', backpack: 'Rucksack',
       handbag: 'Tasche', suitcase: 'Koffer', tv: 'Monitor / TV', 'potted plant': 'Pflanze',
       toothbrush: 'Zahnbürste', 'hair drier': 'Föhn', apple: 'Apfel', banana: 'Banane',
-      orange: 'Orange', vase: 'Vase', umbrella: 'Regenschirm'
+      orange: 'Orange', vase: 'Vase', umbrella: 'Regenschirm', 'teddy bear': 'Plüschtier'
     };
 
     const camVideo = document.getElementById('camVideo');
@@ -370,37 +379,69 @@
     const detCanvas = document.createElement('canvas');
     const detCtx = detCanvas.getContext('2d', { willReadFrequently: true });
 
-    const pillID0 = document.getElementById('pillID0');
-    const pillID1 = document.getElementById('pillID1');
-    const pillHand = document.getElementById('pillHand');
-    const pillAI = document.getElementById('pillAI');
-    const statusLine = document.getElementById('statusLine');
+    const dotID0 = document.getElementById('dotID0');
+    const dotID1 = document.getElementById('dotID1');
+    const dotHand = document.getElementById('dotHand');
+    const dotAI = document.getElementById('dotAI');
     const toastEl = document.getElementById('toast');
+    const resultCard = document.getElementById('resultCard');
+    const resEyebrow = document.getElementById('resEyebrow');
+    const resTitle = document.getElementById('resTitle');
+    const resDesc = document.getElementById('resDesc');
+    const resBadge = document.getElementById('resBadge');
     const btnStartCam = document.getElementById('btnStartCam');
     const btnScan = document.getElementById('btnScan');
-    const btnFold = document.getElementById('btnFold');
     const btnHand = document.getElementById('btnHand');
     const btnArchive = document.getElementById('btnArchive');
     const archiveDrawer = document.getElementById('archiveDrawer');
     const archiveList = document.getElementById('archiveList');
 
     let toastTimer = null;
-    function showToast(text, ms = 2200) {
+    function showToast(text, ms = 2000) {
       toastEl.textContent = text;
       toastEl.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
     }
 
-    // =========================================================================
-    // STATE
-    // =========================================================================
+    function showResultCard({ eyebrow, title, desc, badge, isHit }) {
+      resEyebrow.textContent = eyebrow || 'SCAN';
+      resEyebrow.style.color = isHit ? '#4ade80' : '#facc15';
+      resTitle.textContent = title || '–';
+      resDesc.textContent = desc || '';
+      resBadge.textContent = badge || '';
+      resBadge.style.display = badge ? '' : 'none';
+      resultCard.classList.toggle('hit', Boolean(isHit));
+      resultCard.classList.add('show');
+    }
+
+    document.getElementById('resClose').addEventListener('click', () => {
+      resultCard.classList.remove('show');
+    });
+
+    // State
     let camActive = false;
     let camStream = null;
-    let panelOpen = true;
-    let foldProgress = 1; // 0 = kompakt, 1 = voll aufgeklappt
+    let scanning = false;
+    let scanProgress = 0;
+    let scanPoints = 0;
 
-    // Marker-Tracking & Occlusion-Buttons (ID 0 = SCAN, ID 1 = FOLD)
+    let cocoModel = null;
+    let aiLoading = false;
+    let aiBusy = false;
+    let aiPredictions = [];
+    let lastAICall = 0;
+
+    let handEnabled = false;
+    let handLoading = false;
+    let mpHands = null;
+    let mpBusy = false;
+    let handLandmarks = null;
+    let fingerTipPx = null;
+    let hoverBtnId = null;
+    let hoverStartTime = 0;
+
+    // Dual-ArUco Tracking (ID 0 = SCAN, ID 1 = DB)
     if (window.AR && AR.DICTIONARIES && AR.DICTIONARIES['ARUCO_4X4_1000']) {
       AR.DICTIONARIES['ARUCO_4X4_1000'].tau = 2;
     }
@@ -409,36 +450,18 @@
       0: { seen: false, lastSeen: 0, corners: null, smoothCenter: { x: 0, y: 0 }, occStart: 0, triggered: false },
       1: { seen: false, lastSeen: 0, corners: null, smoothCenter: { x: 0, y: 0 }, occStart: 0, triggered: false }
     };
-    const propSmooth = { x: 0, y: 0, angle: 0, width: 220, active: false, lastSeen: 0 };
 
-    // Scan-Zustand & Archiv
-    let scanning = false;
-    let scanProgress = 0; // 0..1
-    let scanPoints = 0;
-    let scanRangeMM = 239;
-    let lastScanResult = null; // { label, score, bbox }
+    // IndexedDB + Supabase Cloud-Datenbank
     let scanArchive = [];
-
-    // KI-Objekterkennung (TensorFlow.js COCO-SSD)
-    let cocoModel = null;
-    let aiLoading = false;
-    let aiBusy = false;
-    let aiPredictions = [];
-    let lastAICall = 0;
-
-    // Live-Hand-Tracking (MediaPipe Hands)
-    let handEnabled = false;
-    let handLoading = false;
-    let mpHands = null;
-    let mpBusy = false;
-    let handLandmarks = null; // 21 Punkte in normalisierten Screen-Koordinaten
-    let fingerTipPx = null;   // { x, y }
-    let hoverBtnId = null;
-    let hoverStartTime = 0;
-    const DWELL_MS = 450;
-
-    // Virtuelle digitale Knöpfe (im Canvas gezeichnet & per Zeigefinger drückbar!)
-    let virtualButtons = []; // { id, label, x, y, w, h, onClick }
+    const OBJ_DB_NAME = 'stark-lab-objects-db';
+    const OBJ_DB_STORE = 'objects';
+    const SB_CFG = window.STARK_SUPABASE_CONFIG || null;
+    let sbClient = null;
+    try {
+      if (SB_CFG && SB_CFG.url && SB_CFG.anonKey && window.supabase && typeof window.supabase.createClient === 'function') {
+        sbClient = window.supabase.createClient(SB_CFG.url, SB_CFG.anonKey);
+      }
+    } catch (e) { sbClient = null; }
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -450,7 +473,7 @@
     resize();
 
     // =========================================================================
-    // 1. KAMERA STARTEN
+    // 1. KAMERA (3-Stufen-Fallback + Klartext-Diagnose)
     // =========================================================================
     async function openCameraWithFallback() {
       const attempts = [
@@ -473,13 +496,13 @@
     function formatCameraError(err) {
       const name = (err && err.name) || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        return 'Kamera blockiert! In Chrome oben auf das Symbol neben der URL tippen → Berechtigungen → Kamera → Zulassen.';
+        return 'Kamera blockiert! In Chrome links neben der URL Berechtigungen → Kamera → Zulassen.';
       }
       if (name === 'NotReadableError' || name === 'TrackStartError') {
-        return 'Kamera wird gerade von einem anderen Tab oder einer App benutzt. Kurz schließen & nochmal tippen!';
+        return 'Kamera wird von einem anderen Tab/App benutzt. Kurz schließen!';
       }
       if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        return 'Keine Kamera auf diesem Gerät gefunden.';
+        return 'Keine Kamera gefunden.';
       }
       return `Kamera-Fehler (${name || 'Fehler'}): ${(err && err.message) || err}`;
     }
@@ -490,12 +513,12 @@
         camStream = null;
         camVideo.srcObject = null;
         camActive = false;
-        btnStartCam.textContent = '📷 Kamera starten';
+        aiPredictions = [];
         btnStartCam.classList.remove('active');
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('Kamera benötigt HTTPS in Chrome oder Safari!', 4000);
+        showToast('Kamera braucht HTTPS in Chrome/Safari!', 3800);
         return;
       }
       try {
@@ -506,18 +529,16 @@
         camVideo.srcObject = camStream;
         await camVideo.play();
         camActive = true;
-        btnStartCam.textContent = '📷 Kamera AN';
         btnStartCam.classList.add('active');
-        showToast('Halte dein AR-Prop (ID 0 + ID 1) ins Bild!', 2600);
-        loadCOCOSSD(); // KI im Hintergrund vorladen
+        loadCOCOSSD();
       } catch (e) {
         console.error('Kamera Fehler:', e);
-        showToast(formatCameraError(e), 5200);
+        showToast(formatCameraError(e), 4800);
       }
     }
 
     // =========================================================================
-    // 2. KI-OBJEKTERKENNUNG LADEN (TENSORFLOW.JS COCO-SSD)
+    // 2. KI-OBJEKTERKENNUNG (COCO-SSD LIVE)
     // =========================================================================
     function loadScript(src) {
       return new Promise((resolve, reject) => {
@@ -534,24 +555,21 @@
     async function loadCOCOSSD() {
       if (cocoModel || aiLoading) return;
       aiLoading = true;
-      pillAI.textContent = 'KI: Lädt…';
-      pillAI.className = 'pill warn';
+      dotAI.className = 'dot warn';
       try {
         await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
         await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
         cocoModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
-        pillAI.textContent = 'KI: BEREIT';
-        pillAI.className = 'pill ok';
+        dotAI.className = 'dot ok';
       } catch (err) {
-        pillAI.textContent = 'KI: Offline';
-        pillAI.className = 'pill';
+        dotAI.className = 'dot';
       } finally {
         aiLoading = false;
       }
     }
 
     // =========================================================================
-    // 3. MEDIAPIPE HAND-TRACKING (21 FINGERPUNKTE FÜR DIGITALE KNÖPFE!)
+    // 3. MEDIAPIPE HAND-TRACKING
     // =========================================================================
     async function toggleHandTracking() {
       if (handEnabled) {
@@ -559,8 +577,7 @@
         handLandmarks = null;
         fingerTipPx = null;
         btnHand.classList.remove('active');
-        pillHand.textContent = 'Hand: AUS';
-        pillHand.className = 'pill';
+        dotHand.className = 'dot';
         return;
       }
       if (!camActive) {
@@ -569,8 +586,7 @@
       }
       if (!mpHands && !handLoading) {
         handLoading = true;
-        pillHand.textContent = 'Hand: Lädt…';
-        pillHand.className = 'pill warn';
+        dotHand.className = 'dot warn';
         try {
           await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js');
           mpHands = new window.Hands({
@@ -578,77 +594,40 @@
           });
           mpHands.setOptions({
             maxNumHands: 1,
-            modelComplexity: 0, // blitzschnell auf dem Galaxy S24+
+            modelComplexity: 0,
             minDetectionConfidence: 0.55,
             minTrackingConfidence: 0.5
           });
           mpHands.onResults((results) => {
             if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
               handLandmarks = results.multiHandLandmarks[0];
-              const tip = handLandmarks[8]; // Zeigefingerspitze!
+              const tip = handLandmarks[8];
               fingerTipPx = { x: tip.x * window.innerWidth, y: tip.y * window.innerHeight };
-              pillHand.textContent = 'Hand: AKTIV';
-              pillHand.className = 'pill ok';
+              dotHand.className = 'dot ok';
             } else {
               handLandmarks = null;
               fingerTipPx = null;
-              pillHand.textContent = 'Hand: Sucht…';
-              pillHand.className = 'pill warn';
+              dotHand.className = 'dot warn';
             }
           });
           handEnabled = true;
           btnHand.classList.add('active');
-          showToast('✋ Tippe mit dem Zeigefinger auf die digitalen Knöpfe!', 2800);
+          showToast('✋ Zeigefinger auf SCAN oder Marker ID 0!', 2200);
         } catch (err) {
-          pillHand.textContent = 'Hand: Fehler';
-          pillHand.className = 'pill';
-          showToast('MediaPipe Hand-Tracking konnte nicht geladen werden.', 3000);
+          dotHand.className = 'dot';
+          showToast('Hand-Tracking konnte nicht geladen werden.', 2800);
         } finally {
           handLoading = false;
         }
       } else if (mpHands) {
         handEnabled = true;
         btnHand.classList.add('active');
-        pillHand.textContent = 'Hand: Sucht…';
-        pillHand.className = 'pill warn';
       }
     }
 
     // =========================================================================
-    // 4. AKTIONEN: SCAN STARTEN, AUFKLAPPEN, ARCHIV
+    // 4. OBJEKT-DATENBANK (INDEXEDDB + SUPABASE + WIKIPEDIA DE)
     // =========================================================================
-    function startScan(sourceLabel = 'Button') {
-      if (scanning) return;
-      scanning = true;
-      scanProgress = 0;
-      scanPoints = 0;
-      lastScanResult = null;
-      panelOpen = true;
-      btnFold.classList.add('active');
-      btnFold.textContent = '📂 Einklappen';
-      navigator.vibrate?.(35);
-      showToast(`🔍 SCAN gestartet (${sourceLabel})`, 1400);
-      if (camActive && !cocoModel && !aiLoading) loadCOCOSSD();
-    }
-
-    function toggleFold(sourceLabel = 'Button') {
-      panelOpen = !panelOpen;
-      btnFold.classList.toggle('active', panelOpen);
-      btnFold.textContent = panelOpen ? '📂 Einklappen' : '📂 Aufklappen';
-      navigator.vibrate?.(25);
-      showToast(panelOpen ? `📂 Hologramm aufgeklappt (${sourceLabel})` : `📁 Eingeklappt (${sourceLabel})`, 1400);
-    }
-
-    const OBJ_DB_NAME = 'stark-lab-objects-db';
-    const OBJ_DB_STORE = 'objects';
-    const SB_CFG = window.STARK_SUPABASE_CONFIG || null;
-    let sbClient = null;
-    try {
-      if (SB_CFG && SB_CFG.url && SB_CFG.anonKey && window.supabase && typeof window.supabase.createClient === 'function') {
-        sbClient = window.supabase.createClient(SB_CFG.url, SB_CFG.anonKey);
-      }
-    } catch (e) { sbClient = null; }
-
     function openObjectDB() {
       return new Promise((resolve, reject) => {
         if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
@@ -670,10 +649,7 @@
         scanArchive = await new Promise((resolve, reject) => {
           const tx = db.transaction(OBJ_DB_STORE, 'readonly');
           const req = tx.objectStore(OBJ_DB_STORE).getAll();
-          req.onsuccess = () => {
-            const list = (req.result || []).sort((a, b) => (b.ts || 0) - (a.ts || 0));
-            resolve(list);
-          };
+          req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.ts || 0) - (a.ts || 0)));
           req.onerror = () => reject(req.error);
         });
       } catch (e) { /* ignore */ }
@@ -695,7 +671,7 @@
                 url: row.url || '',
                 thumb: row.thumb || '',
                 source: row.source || 'Cloud',
-                time: row.created_at ? new Date(row.created_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '',
+                time: row.created_at ? new Date(row.created_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '',
                 ts: row.created_at ? new Date(row.created_at).getTime() : 0
               });
             }
@@ -722,13 +698,9 @@
       if (sbClient) {
         try {
           await sbClient.from('scanned_objects').upsert({
-            id: record.id,
-            label: record.label,
-            score: record.score || 100,
-            extract: record.extract || '',
-            url: record.url || '',
-            thumb: record.thumb || '',
-            source: record.source || 'KI-Scan'
+            id: record.id, label: record.label, score: record.score || 100,
+            extract: record.extract || '', url: record.url || '',
+            thumb: record.thumb || '', source: record.source || 'KI-Scan'
           }, { onConflict: 'id' });
         } catch (e) { /* offline */ }
       }
@@ -746,9 +718,7 @@
         });
       } catch (e) { /* ignore */ }
       if (sbClient) {
-        try {
-          await sbClient.from('scanned_objects').delete().eq('id', id);
-        } catch (e) { /* ignore */ }
+        try { await sbClient.from('scanned_objects').delete().eq('id', id); } catch (e) { /* ignore */ }
       }
       renderArchive();
     }
@@ -763,10 +733,9 @@
       } catch (e) { return ''; }
     }
 
-    // Live-Internet-Abgleich über offizielle Wikipedia REST API (DE, ohne API-Key!)
     async function lookupObjectOnline(query) {
       const clean = (query || '').trim();
-      if (!clean || clean === 'Unbekanntes Objekt') return null;
+      if (!clean) return null;
       const trySummary = async (title) => {
         const r = await fetch(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
         if (!r.ok) return null;
@@ -774,7 +743,6 @@
         if (!d || d.type === 'disambiguation' || !d.extract) return null;
         return {
           title: d.title || title,
-          desc: d.description || '',
           extract: d.extract.slice(0, 220),
           thumb: d.thumbnail ? d.thumbnail.source : '',
           url: d.content_urls?.desktop?.page || `https://de.wikipedia.org/wiki/${encodeURIComponent(title)}`
@@ -786,19 +754,17 @@
         const sr = await fetch(`https://de.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(clean)}&limit=1&format=json&origin=*`);
         if (sr.ok) {
           const arr = await sr.json();
-          if (arr && Array.isArray(arr[1]) && arr[1][0]) {
-            return await trySummary(arr[1][0]);
-          }
+          if (arr && Array.isArray(arr[1]) && arr[1][0]) return await trySummary(arr[1][0]);
         }
       } catch (e) { /* offline */ }
       return null;
     }
 
     function renderArchive() {
-      btnArchive.textContent = `🗂 DB (${scanArchive.length})`;
+      btnArchive.textContent = `🗂 ${scanArchive.length}`;
       archiveList.innerHTML = '';
       if (scanArchive.length === 0) {
-        archiveList.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Noch keine Objekte gespeichert. Drücke <b>SCAN</b> oder suche oben im Internet!</div>';
+        archiveList.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Noch keine Objekte gespeichert.</div>';
         return;
       }
       for (const item of scanArchive) {
@@ -806,38 +772,35 @@
         el.className = 'archItem';
         const imgHtml = item.thumb
           ? `<img src="${item.thumb}" alt="" />`
-          : `<div style="width:48px;height:48px;border-radius:7px;background:rgba(56,189,248,0.16);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📦</div>`;
-        const descHtml = item.extract ? `<p>${item.extract}</p>` : '';
-        const linkHtml = item.url ? `<a href="${item.url}" target="_blank" rel="noopener">Wikipedia ↗</a>` : '';
+          : `<div style="width:46px;height:46px;border-radius:8px;background:rgba(56,189,248,0.16);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">📦</div>`;
         el.innerHTML = `
           ${imgHtml}
           <div class="archItemBody">
             <b>${item.label}</b>
-            ${descHtml}
+            ${item.extract ? `<p>${item.extract}</p>` : ''}
             <div class="archItemMeta">
-              <span class="score">${item.score}% MATCH</span>
-              <span style="color:#94a3b8">${item.time}</span>
-              ${linkHtml}
+              <span class="score">${item.score}%</span>
+              <span style="color:#94a3b8">${item.time || ''}</span>
+              ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener">Wiki ↗</a>` : ''}
             </div>
           </div>
-          <button class="delMini" title="Löschen">DEL</button>
+          <button class="delMini">DEL</button>
         `;
         el.querySelector('.delMini').addEventListener('click', () => deleteObjectFromDB(item.id));
         archiveList.appendChild(el);
       }
     }
 
-    async function addScanToArchive(label, score, source = 'KI-Scan') {
-      const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    async function saveAndLookup(label, score, source = 'KI-Scan') {
+      const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const localThumb = captureCameraThumb();
       const record = {
         id, label, score, time, ts: Date.now(), source,
-        thumb: localThumb, extract: 'Gleiche im Internet ab…', url: ''
+        thumb: captureCameraThumb(), extract: 'Gleiche online ab…', url: ''
       };
       scanArchive.unshift(record);
-      if (scanArchive.length > 40) scanArchive.pop();
       renderArchive();
+      showResultCard({ eyebrow: source === 'Online-Suche' ? 'ONLINE' : 'MATCH LOCKED', title: label, desc: 'Suche Details…', badge: `${score}%`, isHit: true });
 
       const info = await lookupObjectOnline(label);
       if (info) {
@@ -845,21 +808,51 @@
         record.extract = info.extract;
         record.url = info.url;
         if (!record.thumb && info.thumb) record.thumb = info.thumb;
-        if (lastScanResult && lastScanResult.label === label) {
-          lastScanResult.label = record.label;
-          lastScanResult.extract = info.extract;
-        }
-        showToast(`🌐 Datenbank-Treffer: ${record.label}`, 2200);
+        showResultCard({ eyebrow: '✓ MATCH LOCKED', title: record.label, desc: info.extract, badge: `${score}%`, isHit: true });
       } else {
-        record.extract = source === 'Online-Suche' ? 'Kein Wikipedia-Treffer gefunden.' : 'Lokal in der Datenbank gespeichert.';
+        record.extract = source === 'Online-Suche' ? 'Kein Wikipedia-Treffer.' : 'In Datenbank gespeichert.';
+        showResultCard({ eyebrow: '✓ GESPEICHERT', title: label, desc: record.extract, badge: `${score}%`, isHit: true });
       }
       await saveObjectToDB(record);
       renderArchive();
     }
 
+    function startScan(src = 'Button') {
+      if (scanning) return;
+      if (!camActive) {
+        toggleCamera();
+        return;
+      }
+      archiveDrawer.classList.remove('open');
+      resultCard.classList.remove('show');
+      scanning = true;
+      scanProgress = 0;
+      scanPoints = 0;
+      navigator.vibrate?.(30);
+      showToast(`🔍 Scanne… (${src})`, 1400);
+      if (!cocoModel && !aiLoading) loadCOCOSSD();
+    }
+
     // =========================================================================
-    // 5. DUAL-ARUCO ERKENNUNG & OCCLUSION-TOUCH-KNÖPFE (ID 0 & ID 1!)
+    // 5. DUAL-ARUCO & LIVE-BOUNDING-BOX MAPPING
     // =========================================================================
+    function mapVideoBoxToScreen(bbox) {
+      const vw = camVideo.videoWidth;
+      const vh = camVideo.videoHeight;
+      if (!vw || !vh) return null;
+      const viewW = window.innerWidth;
+      const viewH = window.innerHeight;
+      const scale = Math.max(viewW / vw, viewH / vh);
+      const offX = (viewW - vw * scale) * 0.5;
+      const offY = (viewH - vh * scale) * 0.5;
+      return {
+        x: bbox[0] * scale + offX,
+        y: bbox[1] * scale + offY,
+        w: bbox[2] * scale,
+        h: bbox[3] * scale
+      };
+    }
+
     function detectDualMarkers(now) {
       if (!camActive || !camVideo.videoWidth) return;
       const vw = camVideo.videoWidth;
@@ -868,15 +861,9 @@
       const viewH = window.innerHeight;
       const viewAspect = viewW / Math.max(1, viewH);
       const vidAspect = vw / vh;
-
       let sx = 0, sy = 0, sw = vw, sh = vh;
-      if (vidAspect > viewAspect) {
-        sw = vh * viewAspect;
-        sx = (vw - sw) * 0.5;
-      } else {
-        sh = vw / viewAspect;
-        sy = (vh - sh) * 0.5;
-      }
+      if (vidAspect > viewAspect) { sw = vh * viewAspect; sx = (vw - sw) * 0.5; }
+      else { sh = vw / viewAspect; sy = (vh - sh) * 0.5; }
 
       const targetW = 420;
       const targetH = Math.max(210, Math.round(targetW / viewAspect));
@@ -884,11 +871,8 @@
         detCanvas.width = targetW;
         detCanvas.height = targetH;
       }
-
       detCtx.drawImage(camVideo, sx, sy, sw, sh, 0, 0, targetW, targetH);
-      const imgData = detCtx.getImageData(0, 0, targetW, targetH);
-      const found = detector.detect(imgData);
-
+      const found = detector.detect(detCtx.getImageData(0, 0, targetW, targetH));
       const scaleX = viewW / targetW;
       const scaleY = viewH / targetH;
       const seenNow = { 0: false, 1: false };
@@ -896,389 +880,203 @@
       for (const m of found) {
         if (m.id !== 0 && m.id !== 1) continue;
         seenNow[m.id] = true;
-        const cornersPx = m.corners.map((c) => ({ x: c.x * scaleX, y: c.y * scaleY }));
-        const cx = cornersPx.reduce((a, p) => a + p.x, 0) / 4;
-        const cy = cornersPx.reduce((a, p) => a + p.y, 0) / 4;
-
+        const corners = m.corners.map((c) => ({ x: c.x * scaleX, y: c.y * scaleY }));
+        const cx = corners.reduce((a, p) => a + p.x, 0) / 4;
+        const cy = corners.reduce((a, p) => a + p.y, 0) / 4;
         const st = markerState[m.id];
-        if (!st.seen) {
-          st.smoothCenter.x = cx;
-          st.smoothCenter.y = cy;
-        } else {
-          st.smoothCenter.x += (cx - st.smoothCenter.x) * 0.4;
-          st.smoothCenter.y += (cy - st.smoothCenter.y) * 0.4;
-        }
-        st.seen = true;
-        st.lastSeen = now;
-        st.corners = cornersPx;
-        st.occStart = 0;
-        st.triggered = false;
+        if (!st.seen) { st.smoothCenter.x = cx; st.smoothCenter.y = cy; }
+        else { st.smoothCenter.x += (cx - st.smoothCenter.x) * 0.4; st.smoothCenter.y += (cy - st.smoothCenter.y) * 0.4; }
+        st.seen = true; st.lastSeen = now; st.corners = corners; st.occStart = 0; st.triggered = false;
       }
 
-      // Status-Pills & VERDECKUNGS-BUTTON-ERKENNUNG!
-      // Wenn ID 0 kurz vom Finger verdeckt wird (während ID 1 sichtbar ist) -> SCAN!
-      // Wenn ID 1 kurz vom Finger verdeckt wird (während ID 0 sichtbar ist) -> AUFKLAPPEN!
       for (const id of [0, 1]) {
         const st = markerState[id];
         const other = markerState[id === 0 ? 1 : 0];
         if (!seenNow[id]) {
-          const otherVisible = (now - other.lastSeen) < 250;
-          if (st.seen && otherVisible && (now - st.lastSeen) > 120) {
+          if (st.seen && (now - other.lastSeen) < 250 && (now - st.lastSeen) > 120) {
             if (!st.occStart) st.occStart = now;
             if (!st.triggered && (now - st.occStart) > 180) {
               st.triggered = true;
-              if (id === 0) startScan('Finger auf ID 0');
-              else toggleFold('Finger auf ID 1');
+              if (id === 0) startScan('ID 0');
+              else archiveDrawer.classList.toggle('open');
             }
           }
-          if ((now - st.lastSeen) > 750) {
-            st.seen = false;
-            st.occStart = 0;
-            st.triggered = false;
-          }
+          if ((now - st.lastSeen) > 750) { st.seen = false; st.occStart = 0; st.triggered = false; }
         }
       }
 
-      const id0Live = (now - markerState[0].lastSeen) < 400;
-      const id1Live = (now - markerState[1].lastSeen) < 400;
-
-      pillID0.textContent = id0Live ? 'ID 0: LOCK' : (markerState[0].occStart ? 'ID 0: TAP!' : 'ID 0: –');
-      pillID0.className = 'pill ' + (id0Live ? 'ok' : (markerState[0].occStart ? 'warn' : ''));
-      pillID1.textContent = id1Live ? 'ID 1: LOCK' : (markerState[1].occStart ? 'ID 1: TAP!' : 'ID 1: –');
-      pillID1.className = 'pill ' + (id1Live ? 'ok' : (markerState[1].occStart ? 'warn' : ''));
-
-      // Prop-Position & Rotation mit Anti-Jitter-Glättung berechnen
-      if (id0Live && id1Live) {
-        const p0 = markerState[0].smoothCenter;
-        const p1 = markerState[1].smoothCenter;
-        const mx = (p0.x + p1.x) * 0.5;
-        const my = (p0.y + p1.y) * 0.5;
-        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-        const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-
-        if (!propSmooth.active) {
-          propSmooth.x = mx; propSmooth.y = my; propSmooth.angle = ang; propSmooth.width = dist;
-          propSmooth.active = true;
-        } else {
-          propSmooth.x += (mx - propSmooth.x) * 0.35;
-          propSmooth.y += (my - propSmooth.y) * 0.35;
-          let da = ang - propSmooth.angle;
-          while (da > Math.PI) da -= Math.PI * 2;
-          while (da < -Math.PI) da += Math.PI * 2;
-          propSmooth.angle += da * 0.16; // Extra ruhige Rotation (wie vogel.dev!)
-          propSmooth.width += (dist - propSmooth.width) * 0.25;
-        }
-        propSmooth.lastSeen = now;
-        scanRangeMM = Math.round(Math.max(120, Math.min(950, 26000 / Math.max(40, dist))));
-      } else if ((id0Live || id1Live) && propSmooth.active) {
-        propSmooth.lastSeen = now;
-      } else if ((now - propSmooth.lastSeen) > 900) {
-        propSmooth.active = false;
-      }
+      dotID0.className = 'dot ' + ((now - markerState[0].lastSeen) < 400 ? 'ok' : (markerState[0].occStart ? 'warn' : ''));
+      dotID1.className = 'dot ' + ((now - markerState[1].lastSeen) < 400 ? 'ok' : (markerState[1].occStart ? 'warn' : ''));
     }
 
-    // =========================================================================
-    // 6. ROUND RECT HELPER & OVERLAY ZEICHNEN
-    // =========================================================================
-    function roundRect(x, y, w, h, r) {
+    function drawCornerBrackets(x, y, w, h, color, len = 24, lw = 3) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
-    }
-
-    function drawHandSkeleton() {
-      if (!handLandmarks) return;
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      const chains = [
-        [0,1,2,3,4], [0,5,6,7,8], [0,9,10,11,12], [0,13,14,15,16], [0,17,18,19,20], [5,9,13,17]
-      ];
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
-      ctx.lineWidth = 2.5;
-      for (const ch of chains) {
-        ctx.beginPath();
-        ch.forEach((idx, i) => {
-          const p = handLandmarks[idx];
-          if (i === 0) ctx.moveTo(p.x * w, p.y * h);
-          else ctx.lineTo(p.x * w, p.y * h);
-        });
-        ctx.stroke();
-      }
-      if (fingerTipPx) {
-        ctx.beginPath();
-        ctx.arc(fingerTipPx.x, fingerTipPx.y, 12, 0, Math.PI * 2);
-        ctx.fillStyle = hoverBtnId ? 'rgba(34, 197, 94, 0.45)' : 'rgba(56, 189, 248, 0.35)';
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = hoverBtnId ? '#4ade80' : '#7dd3fc';
-        ctx.stroke();
-      }
-    }
-
-    function drawDigitalButtons(panelX, panelY, panelW, panelH, now) {
-      const btnW = Math.min(118, (panelW - 44) / 3);
-      const btnH = 38;
-      const gap = 10;
-      const startX = panelX + (panelW - (btnW * 3 + gap * 2)) / 2;
-      const btnY = panelY + panelH - btnH - 14;
-
-      virtualButtons = [
-        { id: 'v_scan', label: scanning ? 'SCAN…' : 'SCAN', x: startX, y: btnY, w: btnW, h: btnH, color: '#facc15', onClick: () => startScan('Zeigefinger') },
-        { id: 'v_fold', label: panelOpen ? 'KLAPPEN' : 'ÖFFNEN', x: startX + btnW + gap, y: btnY, w: btnW, h: btnH, color: '#38bdf8', onClick: () => toggleFold('Zeigefinger') },
-        { id: 'v_arch', label: `ARCHIV (${scanArchive.length})`, x: startX + (btnW + gap) * 2, y: btnY, w: btnW, h: btnH, color: '#4ade80', onClick: () => archiveDrawer.classList.toggle('open') }
-      ];
-
-      let hoveredNow = null;
-      for (const b of virtualButtons) {
-        const isHit = fingerTipPx &&
-          fingerTipPx.x >= b.x - 6 && fingerTipPx.x <= b.x + b.w + 6 &&
-          fingerTipPx.y >= b.y - 6 && fingerTipPx.y <= b.y + b.h + 6;
-        if (isHit) hoveredNow = b;
-
-        roundRect(b.x, b.y, b.w, b.h, 10);
-        ctx.fillStyle = isHit ? 'rgba(56, 189, 248, 0.42)' : 'rgba(10, 20, 36, 0.85)';
-        ctx.fill();
-        ctx.lineWidth = isHit ? 2.5 : 1.5;
-        ctx.strokeStyle = b.color;
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
-
-        // Lade-Fortschrittsbalken beim Finger-Hover (Dwell-Klick!)
-        if (isHit && hoverBtnId === b.id) {
-          const pct = Math.min(1, (now - hoverStartTime) / DWELL_MS);
-          ctx.fillStyle = '#4ade80';
-          ctx.fillRect(b.x + 6, b.y + b.h - 5, (b.w - 12) * pct, 3);
-          if (pct >= 1) {
-            hoverStartTime = now + 900; // Cooldown gegen Doppelklick
-            b.onClick();
-          }
-        }
-      }
-
-      if (hoveredNow) {
-        if (hoverBtnId !== hoveredNow.id) {
-          hoverBtnId = hoveredNow.id;
-          hoverStartTime = now;
-        }
-      } else {
-        hoverBtnId = null;
-      }
-    }
-
-    function drawScanOverlay(panelX, panelY, panelW, panelH, now) {
-      const scanAreaX = panelX + 16;
-      const scanAreaY = panelY + 46;
-      const scanAreaW = panelW - 32;
-      const scanAreaH = panelH - 110;
-
-      // Rahmen
-      ctx.strokeStyle = scanning ? '#facc15' : 'rgba(56, 189, 248, 0.6)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(scanAreaX, scanAreaY, scanAreaW, scanAreaH);
-
-      // Eck-Klammern
-      const cl = 18;
-      ctx.strokeStyle = scanning ? '#facc15' : '#38bdf8';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(scanAreaX, scanAreaY + cl); ctx.lineTo(scanAreaX, scanAreaY); ctx.lineTo(scanAreaX + cl, scanAreaY);
-      ctx.moveTo(scanAreaX + scanAreaW - cl, scanAreaY); ctx.lineTo(scanAreaX + scanAreaW, scanAreaY); ctx.lineTo(scanAreaX + scanAreaW, scanAreaY + cl);
-      ctx.moveTo(scanAreaX, scanAreaY + scanAreaH - cl); ctx.lineTo(scanAreaX, scanAreaY + scanAreaH); ctx.lineTo(scanAreaX + cl, scanAreaY + scanAreaH);
-      ctx.moveTo(scanAreaX + scanAreaW - cl, scanAreaY + scanAreaH); ctx.lineTo(scanAreaX + scanAreaW, scanAreaY + scanAreaH); ctx.lineTo(scanAreaX + scanAreaW, scanAreaY + scanAreaH - cl);
+      ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+      ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+      ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
+      ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
       ctx.stroke();
-
-      if (scanning) {
-        const sweepY = scanAreaY + ((Math.sin(now * 0.006) * 0.5 + 0.5) * scanAreaH);
-        const grad = ctx.createLinearGradient(0, sweepY - 18, 0, sweepY + 18);
-        grad.addColorStop(0, 'rgba(56,189,248,0)');
-        grad.addColorStop(0.5, 'rgba(56,189,248,0.55)');
-        grad.addColorStop(1, 'rgba(56,189,248,0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(scanAreaX, sweepY - 18, scanAreaW, 36);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 13px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText(`SCANNING… ${Math.round(scanProgress * 100)}%`, scanAreaX + 10, scanAreaY + 20);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.font = 'bold 16px system-ui, sans-serif';
-        ctx.fillText(`POINTS: ${scanPoints.toLocaleString('de-DE')}`, scanAreaX + 10, scanAreaY + 46);
-        ctx.fillText(`RANGE:  ${scanRangeMM} mm`, scanAreaX + 10, scanAreaY + 68);
-      } else if (lastScanResult) {
-        ctx.fillStyle = '#4ade80';
-        ctx.font = 'bold 12px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('✓ MATCH LOCKED', scanAreaX + 12, scanAreaY + 22);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 24px system-ui, sans-serif';
-        ctx.fillText(lastScanResult.label.toUpperCase(), scanAreaX + 12, scanAreaY + 54);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 18px system-ui, sans-serif';
-        ctx.fillText(`${lastScanResult.score}% MATCH`, scanAreaX + 12, scanAreaY + 78);
-
-        if (lastScanResult.extract) {
-          ctx.fillStyle = '#cbd5e1';
-          ctx.font = '500 11px system-ui, sans-serif';
-          const shortInfo = lastScanResult.extract.slice(0, 68) + (lastScanResult.extract.length > 68 ? '…' : '');
-          ctx.fillText(shortInfo, scanAreaX + 12, scanAreaY + 102);
-        }
-      } else {
-        ctx.fillStyle = '#7dd3fc';
-        ctx.font = 'bold 13px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('OBJEKT VOR DEM PROP SCANNEN', scanAreaX + scanAreaW / 2, scanAreaY + scanAreaH / 2 - 8);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 11px system-ui, sans-serif';
-        ctx.fillText('Finger auf ID 0 legen oder SCAN tippen', scanAreaX + scanAreaW / 2, scanAreaY + scanAreaH / 2 + 12);
-      }
     }
 
     // =========================================================================
-    // 7. HAUPT-LOOP
+    // 6. HAUPT-LOOP (SAUBER, FREIE KAMERA, ECHTE LIVE-BOXEN!)
     // =========================================================================
     let lastTime = performance.now();
     function loop(now) {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
       ctx.clearRect(0, 0, viewW, viewH);
 
-      // 1. Marker-Tracking (ID 0 + ID 1) + Verdeckungs-Trigger
       detectDualMarkers(now);
 
-      // 2. Scan-Fortschritt & KI-Objekterkennung
+      // Live-KI-Erkennung im Hintergrund (niedrige Schwelle 0.22 -> erkennt auch Modellautos!)
+      if (cocoModel && camActive && !aiBusy && (now - lastAICall) > (scanning ? 260 : 650)) {
+        aiBusy = true;
+        lastAICall = now;
+        cocoModel.detect(camVideo, 5).then((preds) => {
+          aiPredictions = (preds || []).filter((p) => p.score >= 0.22);
+        }).catch(() => {}).finally(() => { aiBusy = false; });
+      }
+
+      // Schlankes Zielkreuz-Quadrat nur mit Ecken (kein dunkler Kasten!)
+      const frameSize = Math.min(viewW * 0.72, viewH * 0.44, 340);
+      const fx = (viewW - frameSize) / 2;
+      const fy = (viewH - frameSize) / 2 - 18;
+      if (camActive || scanning) {
+        drawCornerBrackets(fx, fy, frameSize, frameSize, scanning ? '#facc15' : 'rgba(56, 189, 248, 0.7)', 26, scanning ? 3.5 : 2.5);
+      }
+
+      // Scan-Laser nur während des aktiven Scans
       if (scanning) {
-        scanProgress = Math.min(1, scanProgress + dt * 0.55);
+        scanProgress = Math.min(1, scanProgress + dt * 0.65);
         scanPoints = Math.round(scanProgress * 1840);
-        if (cocoModel && camActive && !aiBusy && (now - lastAICall) > 350) {
-          aiBusy = true;
-          lastAICall = now;
-          cocoModel.detect(camVideo, 3).then((preds) => {
-            aiPredictions = preds || [];
-          }).catch(() => {}).finally(() => { aiBusy = false; });
-        }
+        const sweepY = fy + ((Math.sin(now * 0.008) * 0.5 + 0.5) * frameSize);
+        const grad = ctx.createLinearGradient(0, sweepY - 16, 0, sweepY + 16);
+        grad.addColorStop(0, 'rgba(56,189,248,0)');
+        grad.addColorStop(0.5, 'rgba(56,189,248,0.65)');
+        grad.addColorStop(1, 'rgba(56,189,248,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(fx + 2, sweepY - 16, frameSize - 4, 32);
+
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`SCAN ${Math.round(scanProgress * 100)}%  •  ${scanPoints} PTS`, fx + 4, fy - 10);
+
         if (scanProgress >= 1) {
           scanning = false;
-          const best = aiPredictions.sort((a, b) => b.score - a.score)[0];
-          if (best && best.score > 0.35) {
+          const best = [...aiPredictions].sort((a, b) => b.score - a.score)[0];
+          if (best) {
             const label = DE_LABELS[best.class] || best.class;
             const score = Math.round(best.score * 100);
-            lastScanResult = { label, score };
-            addScanToArchive(label, score);
-            showToast(`✓ Erkannt: ${label} (${score}%)`, 2600);
+            saveAndLookup(label, score, 'KI-Scan');
           } else {
-            lastScanResult = { label: 'Unbekanntes Objekt', score: 78 };
-            addScanToArchive('Unbekanntes Objekt', 78);
-            showToast('Scan fertig (näher an Objekt halten)', 2200);
+            showResultCard({
+              eyebrow: 'KEIN TREFFER',
+              title: 'Nicht sicher erkannt',
+              desc: 'Näher ranhalten, besser ausleuchten oder Namen in 🗂 DB eingeben.',
+              badge: '',
+              isHit: false
+            });
           }
         }
       }
 
-      // 3. Optionales MediaPipe Hand-Tracking
-      if (handEnabled && mpHands && camActive && !mpBusy && camVideo.readyState >= 2) {
-        mpBusy = true;
-        mpHands.send({ image: camVideo }).catch(() => {}).finally(() => { mpBusy = false; });
+      // Echte Live-Bounding-Boxen um erkannte Objekte (dünn & edel!)
+      if (camActive) {
+        for (const p of aiPredictions.slice(0, 3)) {
+          const box = mapVideoBoxToScreen(p.bbox);
+          if (!box) continue;
+          const label = (DE_LABELS[p.class] || p.class) + ` ${Math.round(p.score * 100)}%`;
+          drawCornerBrackets(box.x, box.y, box.w, box.h, 'rgba(74, 222, 128, 0.9)', 18, 2.5);
+          ctx.font = 'bold 11.5px system-ui, sans-serif';
+          const tw = ctx.measureText(label).width + 14;
+          ctx.fillStyle = 'rgba(5, 10, 20, 0.78)';
+          ctx.fillRect(box.x, Math.max(4, box.y - 22), tw, 20);
+          ctx.fillStyle = '#dcfce7';
+          ctx.textAlign = 'left';
+          ctx.fillText(label, box.x + 7, Math.max(18, box.y - 8));
+        }
       }
 
-      // 4. Marker-Ecken markieren (damit man genau sieht, wo die Touch-Zonen sind!)
+      // Erkannte ArUco-Marker dünn umranden
       for (const id of [0, 1]) {
         const st = markerState[id];
         if (!st.corners || (now - st.lastSeen) > 400) continue;
         ctx.strokeStyle = id === 0 ? '#facc15' : '#38bdf8';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
         st.corners.forEach((c, i) => i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y));
         ctx.closePath();
         ctx.stroke();
-
-        ctx.fillStyle = id === 0 ? '#facc15' : '#38bdf8';
-        ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(id === 0 ? 'ID 0 • SCAN' : 'ID 1 • FOLD', st.smoothCenter.x, st.smoothCenter.y + 28);
       }
 
-      // 5. Aufklappbares Hologramm-Panel zeichnen (hängt am Prop oder schwebt als Demo-Vorschau in der Mitte!)
-      foldProgress += ((panelOpen ? 1 : 0) - foldProgress) * Math.min(1, dt * 8);
-      const panelW = Math.min(410, viewW - 28) * (0.38 + 0.62 * foldProgress);
-      const panelH = (panelW * 0.58) * (0.45 + 0.55 * foldProgress);
-      let panelX = (viewW - panelW) / 2;
-      let panelY = viewH * 0.34 - panelH * 0.35;
-
-      if (propSmooth.active) {
-        panelX = Math.max(12, Math.min(viewW - panelW - 12, propSmooth.x - panelW / 2));
-        panelY = Math.max(82, Math.min(viewH - panelH - 88, propSmooth.y - panelH - 28));
+      // MediaPipe Hand-Skelett + Finger-Klick direkt auf den echten SCAN-Button!
+      if (handEnabled && mpHands && camActive && !mpBusy && camVideo.readyState >= 2) {
+        mpBusy = true;
+        mpHands.send({ image: camVideo }).catch(() => {}).finally(() => { mpBusy = false; });
       }
+      if (handLandmarks) {
+        const chains = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.8)';
+        ctx.lineWidth = 2;
+        for (const ch of chains) {
+          ctx.beginPath();
+          ch.forEach((idx, i) => {
+            const pt = handLandmarks[idx];
+            if (i === 0) ctx.moveTo(pt.x * viewW, pt.y * viewH);
+            else ctx.lineTo(pt.x * viewW, pt.y * viewH);
+          });
+          ctx.stroke();
+        }
+        if (fingerTipPx) {
+          const scanRect = btnScan.getBoundingClientRect();
+          const hitScan = fingerTipPx.x >= scanRect.left - 10 && fingerTipPx.x <= scanRect.right + 10 &&
+                          fingerTipPx.y >= scanRect.top - 10 && fingerTipPx.y <= scanRect.bottom + 10;
+          ctx.beginPath();
+          ctx.arc(fingerTipPx.x, fingerTipPx.y, 11, 0, Math.PI * 2);
+          ctx.fillStyle = hitScan ? 'rgba(34, 197, 94, 0.55)' : 'rgba(56, 189, 248, 0.35)';
+          ctx.fill();
+          ctx.strokeStyle = hitScan ? '#4ade80' : '#7dd3fc';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
 
-      // Glas-Panel Hintergrund
-      roundRect(panelX, panelY, panelW, panelH, 18);
-      ctx.fillStyle = 'rgba(4, 12, 24, 0.72)';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = scanning ? 'rgba(250, 204, 21, 0.92)' : 'rgba(56, 189, 248, 0.88)';
-      ctx.stroke();
-
-      // Header im Hologramm
-      ctx.fillStyle = scanning ? '#facc15' : '#38bdf8';
-      ctx.font = 'bold 13px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(propSmooth.active ? '● DUAL-PROP LOCKED (6DoF)' : '○ HOLOGRAMM-VORSCHAU', panelX + 16, panelY + 26);
-
-      if (foldProgress > 0.35) {
-        drawScanOverlay(panelX, panelY, panelW, panelH, now);
+          if (hitScan) {
+            if (hoverBtnId !== 'scan') { hoverBtnId = 'scan'; hoverStartTime = now; }
+            else if (now - hoverStartTime > 450) { hoverStartTime = now + 1200; startScan('Zeigefinger'); }
+          } else {
+            hoverBtnId = null;
+          }
+        }
       }
-
-      // Echte digitale Knöpfe (per Zeigefinger drückbar!) — nur zeichnen, wenn Panel weit genug aufgeklappt ist
-      if (foldProgress > 0.65) {
-        drawDigitalButtons(panelX, panelY, panelW, panelH, now);
-      } else {
-        virtualButtons = [];
-      }
-
-      // Hand-Skelett & Zeigefinger-Cursor oben drüber zeichnen
-      drawHandSkeleton();
 
       requestAnimationFrame(loop);
     }
 
-    // Button Events
+    // Events
     btnStartCam.addEventListener('click', toggleCamera);
-    btnScan.addEventListener('click', () => startScan('Touch-Button'));
-    btnFold.addEventListener('click', () => toggleFold('Touch-Button'));
+    btnScan.addEventListener('click', () => startScan('Touch'));
     btnHand.addEventListener('click', toggleHandTracking);
-    const onlineQueryInput = document.getElementById('onlineQuery');
-    const btnOnlineLookup = document.getElementById('btnOnlineLookup');
+    btnArchive.addEventListener('click', () => {
+      resultCard.classList.remove('show');
+      archiveDrawer.classList.toggle('open');
+    });
+    document.getElementById('btnCloseArchive').addEventListener('click', () => archiveDrawer.classList.remove('open'));
 
-    async function runManualOnlineLookup() {
+    const onlineQueryInput = document.getElementById('onlineQuery');
+    const runLookup = async () => {
       const q = (onlineQueryInput.value || '').trim();
       if (!q) return;
       onlineQueryInput.value = '';
-      lastScanResult = { label: q, score: 100, extract: 'Suche im Internet…' };
-      panelOpen = true;
-      btnFold.classList.add('active');
-      btnFold.textContent = '📂 Einklappen';
-      await addScanToArchive(q, 100, 'Online-Suche');
-    }
-
-    btnOnlineLookup.addEventListener('click', runManualOnlineLookup);
-    onlineQueryInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') runManualOnlineLookup();
-    });
-
-    btnArchive.addEventListener('click', () => archiveDrawer.classList.toggle('open'));
-    document.getElementById('btnCloseArchive').addEventListener('click', () => archiveDrawer.classList.remove('open'));
+      archiveDrawer.classList.remove('open');
+      await saveAndLookup(q, 100, 'Online-Suche');
+    };
+    document.getElementById('btnOnlineLookup').addEventListener('click', runLookup);
+    onlineQueryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') runLookup(); });
 
     loadObjectsFromDB();
     requestAnimationFrame(loop);
