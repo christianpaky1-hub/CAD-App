@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stark-lab-ar-v3';
+const CACHE_NAME = 'stark-lab-ar-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
